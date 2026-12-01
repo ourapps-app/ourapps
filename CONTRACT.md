@@ -8,7 +8,7 @@ repository up to this contract.
 
 ## Target selection
 
-Each app has six independent switches: `ios` (iPhone and iPad together), `android`, `web` (`install.pwa`), `macos` (packages and TestFlight), `windows` and `tvos`. Existing and new apps default to all enabled when preferences are read successfully. A failed read must stop target work. Enabled does not imply declared, configured or ready to install.
+Each app has six independent switches: `ios` (iPhone and iPad together), `android`, `web` (`install.pwa`), `macos` (packages and TestFlight), `windows` and `tvos`. Every app defaults to all enabled when preferences are read successfully. A failed read must stop target work. Enabled does not imply declared, configured or ready to install.
 
 Before target work in every release, manual, repository-event or Apple platform job, read current preferences with the app's existing build token:
 
@@ -233,6 +233,19 @@ that profile name. Set `ITSAppUsesNonExemptEncryption` to `false` in Info.plist.
 answer for any build that arrives without it, so no build waits for export compliance; distribute
 through ourapps only apps that use no non-exempt encryption (the terms, section 5). `CFBundleVersion` must be higher on every upload.
 Delete the keychain and `signing.json` when the job ends, also on failure.
+
+### Capabilities and entitlements
+
+The App Store profile carries the capabilities turned on for the app's App ID. ourapps turns on
+one, Apple Pay, from the app's Apple Pay card (iPhone and iPad, and Mac): it makes the profiles
+again and checks they carry `com.apple.developer.in-app-payments` with the merchant identifier.
+An entitlements file declares only what the profile carries: that entitlement with the card's
+merchant identifier, and on the Mac the App Sandbox entitlements (`com.apple.security.*`), which
+need no capability. ourapps turns on no other capability (push notifications, iCloud, associated
+domains): the owner turns it on for the App ID in the Apple Developer site, which makes Apple
+mark the profile invalid, then presses "Set up again" in that platform's TestFlight section
+(`{"repair": true}` on its set-up route), which makes it again. A build declaring an entitlement its profile lacks
+fails to sign. Usage descriptions and URL types are Info.plist entries and need no capability.
 
 ## 4. Upload through ourapps
 
