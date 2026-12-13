@@ -144,6 +144,16 @@ async function publicChecks() {
   record(session.status === 200 && session.json === null, "GET /api/auth/session answers null for a visitor", `${session.status} ${session.text.slice(0, 80)}`);
   const unknown = await call("GET", "/api/public/links/000000000000000000000000", { auth: "", pattern: "/api/public/links/:id" });
   expectStatus("an unknown share link is a 404", unknown, 404);
+  for (const path of ["/l/000000000000000000000000", "/l//000000000000000000000000/wait/build/"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const page = await call(method, path, { auth: "" });
+      expectStatus(`${method} ${path} is a 404`, page, 404);
+      record(!page.headers.has("location") && (page.headers.get("content-type") ?? "").includes("text/html")
+        && page.headers.get("cache-control") === "private, no-store" && page.headers.get("referrer-policy") === "no-referrer"
+        && page.headers.get("x-robots-tag") === "noindex, nofollow"
+        && (method === "HEAD" || page.text.includes("<html")), `${method} ${path} serves the private HTML shell`);
+    }
+  }
   const noKey = await call("GET", "/api/dev/apps", { auth: "" });
   expectStatus("the dev API needs a key", noKey, 401);
   const badKey = await call("GET", "/api/dev/me", { auth: "oa_" + "0".repeat(40) });
