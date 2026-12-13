@@ -15,6 +15,7 @@ import { refreshApprovedVersions } from "../testflight.js";
 import { APPLE_PLATFORMS, type ApplePlatform } from "../apple-platform.js";
 import { fetchUpstream, loadManifest, resolveRelease } from "../upstream.js";
 import { isBundleUrl, webAppUrl } from "../webapp.js";
+import { publishedStoreDestination } from "../store-redirect.js";
 
 export function appDetails(app: AppRow) {
   return {
@@ -57,7 +58,7 @@ async function appleReadiness(env: Env, deps: Deps, app: AppRow) {
   const db = Db.from(env);
   for (const platform of APPLE_PLATFORMS) {
     const target = platform === "ios" ? app : await db.platformApp(app, platform);
-    await refreshApprovedVersions(env, deps, target);
+    await refreshApprovedVersions(env, deps, target, false);
     const invitation = openInvitation(target);
     const build = invitation && target.ascAppId ? await db.latestOpenBuild(app.id, platform, deps.now().toISOString()) : null;
     ready[platform] = invitation && build ? { version: build.version, testflightUrl: invitation } : null;
@@ -65,7 +66,7 @@ async function appleReadiness(env: Env, deps: Deps, app: AppRow) {
   if (ready.ios && app.betaGroupId && (!app.iosOnMacCheckedAt || deps.now().getTime() - Date.parse(app.iosOnMacCheckedAt) >= 60_000)) {
     let allowed: boolean | null = null;
     try {
-      const client = appleClient(env, deps, await loadSecrets(env, app.developerId, ["appleIssuerId", "appleKeyId", "applePrivateKey"]));
+      const client = appleClient(env, deps, await loadSecrets(env, app.developerId, ["appleIssuerId", "appleKeyId", "applePrivateKey"], false));
       allowed = await client.iosOnMac(app.betaGroupId);
     } catch (err) {
       console.error(`ios-on-mac ${app.id}: ${err instanceof Error ? err.message : String(err)}`);
@@ -90,7 +91,7 @@ export async function devPage(env: Env, slug: string): Promise<Response> {
 // Everything an install page needs; shared by share links and the dashboard preview.
 export async function buildLinkPage(env: Env, deps: Deps, app: AppRow, dev: Developer, linkId: string | null) {
   let apple = await appleReadiness(env, deps, app);
-  const secrets = await loadSecrets(env, dev.id, ["githubToken"]);
+  const secrets = await loadSecrets(env, dev.id, ["githubToken"], false);
   const historyPromise = loadHistory(env, deps, app, secrets.githubToken);
   // Private release assets need the token; the browser gets signed links instead.
   const sign = async (u: string) => (u && new URL(u).host === "api.github.com" ? dlUrl(env, deps, { url: u, kind: "icon", dev: dev.id }) : u);
@@ -176,12 +177,38 @@ async function activeLink(env: Env, deps: Deps, linkId: string): Promise<{ link:
   return { link, app, dev };
 }
 
+export async function sharePage(request: Request, env: Env, deps: Deps, linkId: string): Promise<Response> {
+  let app: AppRow;
+  try {
+    ({ app } = await activeLink(env, deps, linkId));
+  } catch (error) {
+    if (!(error instanceof HttpError) || ![404, 410].includes(error.status) || !env.ASSETS) throw error;
+    const page = await env.ASSETS.fetch(request);
+    return new Response(page.body, { status: error.status, headers: page.headers });
+  }
+  const destination = request.method === "GET" ? await publishedStoreDestination(request, env, deps, app) : null;
+  // Recheck after remote reads so a link revoked during verification cannot redirect.
+  let current: Awaited<ReturnType<typeof activeLink>>;
+  try {
+    current = await activeLink(env, deps, linkId);
+  } catch (error) {
+    if (!(error instanceof HttpError) || ![404, 410].includes(error.status) || !env.ASSETS) throw error;
+    const page = await env.ASSETS.fetch(request);
+    return new Response(page.body, { status: error.status, headers: page.headers });
+  }
+  if (destination && JSON.stringify(current.app) === JSON.stringify(app)) return new Response(null, { status: 302, headers: { Location: destination } });
+  if (env.ASSETS) return env.ASSETS.fetch(request);
+  throw new HttpError(404, "not found");
+}
+
 // GET /api/public/links/:id
-export async function linkPage(env: Env, deps: Deps, linkId: string): Promise<Response> {
+export async function linkPage(request: Request, env: Env, deps: Deps, linkId: string): Promise<Response> {
   const { link, app, dev } = await activeLink(env, deps, linkId);
   const page = await buildLinkPage(env, deps, app, dev, link.id);
+  const storeRedirect = await publishedStoreDestination(request, env, deps, app);
+  const current = await activeLink(env, deps, linkId);
   // The reason can name a private repository; friends only learn that no build is out yet.
-  return json({ ...page, releaseError: page.releaseError ? "no published build yet" : null });
+  return json({ ...page, storeRedirect: JSON.stringify(current.app) === JSON.stringify(app) ? storeRedirect : null, releaseError: page.releaseError ? "no published build yet" : null });
 }
 
 // GET /api/public/links/:id/latest - what an installed app polls to offer an update.

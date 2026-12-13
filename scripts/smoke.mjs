@@ -222,7 +222,8 @@ async function keyedChecks() {
       const L = (s) => s.replace(":id", linkId);
       const page = await call("GET", L("/api/public/links/:id"), { auth: "", pattern: "/api/public/links/:id" });
       expectStatus("GET /api/public/links/:id", page, 200);
-      expectKeys("public link page shape", page.json, ["linkId", "developer", "app", "release", "releaseError", "history", "screenshots"]);
+      expectKeys("public link page shape", page.json, ["linkId", "developer", "app", "release", "releaseError", "history", "screenshots", "storeRedirect"]);
+      record(page.json?.storeRedirect === null, "an unpublished app keeps the install page", page.json?.storeRedirect);
       record(!page.text.includes("ourapps-smoke-test"), "the public link data does not name the repository", page.json?.releaseError);
       const qr = await fetch(base + L("/api/public/links/:id/qr.svg"));
       exercised.add("GET /api/public/links/:id/qr.svg");

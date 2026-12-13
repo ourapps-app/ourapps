@@ -257,7 +257,7 @@ PUT /api/dev/links/:id            body: { "label": "Thursday table" } -> { "link
 POST /api/dev/links/:id/revoke    -> { "ok": true }
 DELETE /api/dev/links/:id         -> { "ok": true }
 
-GET /api/public/links/:id         (no auth) -> install page data (the preview shape, see above), 410 when expired or revoked, 404 when unknown
+GET /api/public/links/:id         (no auth) -> install page data (the preview shape, see above) plus storeRedirect: string | null, 410 when expired or revoked, 404 when unknown
 GET /api/public/links/:id/qr.svg  (no auth) -> SVG QR code of the link
 GET /api/public/links/:id/latest  (no auth) -> { "name", "version", "testflightUrl": string | null, "testflightVersion": string | null, "appStore": { "ios", "macos", "tvos" }, "googlePlay": { "store", "testing" }, "android": { "apkUrl", "version" } | null, "pwa", "linksExpireAt" }
                                   "pwa" is the URL to open: https://<linkId>.ourapps.app/ when the release ships web.zip, else the manifest's own URL, else null

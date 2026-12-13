@@ -461,6 +461,13 @@ export class AppleClient {
     return storeVersion(res.data);
   }
 
+  async groupBuilds(groupId: string): Promise<{ id: string; version: string; uploadedDate: string; expired: boolean }[] | null> {
+    const res = await this.call<{ data: Resource<{ version: string; uploadedDate: string; expired: boolean }>[]; links?: { next?: string } }>(
+      "GET", `/v1/betaGroups/${encodeURIComponent(groupId)}/builds?limit=200&fields[builds]=version,uploadedDate,expired`,
+    );
+    return res.links?.next ? null : res.data.map(r => ({ id: r.id, ...r.attributes }));
+  }
+
   async createAppStoreVersion(appId: string, platform: ApplePlatform, versionString: string, copyright: string): Promise<StoreVersion> {
     const res = await this.call<{ data: Resource<{ versionString?: string; appVersionState?: string; releaseType?: string }> }>("POST", "/v1/appStoreVersions", {
       data: { type: "appStoreVersions", attributes: { platform: applePlatformName(platform), versionString, copyright }, relationships: { app: { data: { type: "apps", id: appId } } } },

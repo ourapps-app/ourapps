@@ -460,6 +460,13 @@ redirect there, so home screen icons made from them open the app.
 
 ## Optional: in-app updates
 
+The same `/l/<linkId>` share link serves testing instructions and finished store delivery.
+An App Store-only release can open its verified public listing directly on a compatible device.
+Other deliveries, uncertain compatibility and failed checks keep the install page. The decision
+is private and never cached. The public link-data response includes `storeRedirect` (a canonical
+store address or null) for browser navigation; previews and `/latest` do not redirect.
+Google Play deliveries keep the install page.
+
 TestFlight updates iPhone apps itself. Android apps do not update by themselves; an app can poll
 `GET https://ourapps.app/api/public/links/<linkId>/latest` (any active share link; a dedicated
 "In-app updates" link is the convention), compare `android.version`, the version the download

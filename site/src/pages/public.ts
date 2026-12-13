@@ -174,16 +174,28 @@ export function detect(): Detected {
   return { platform, inApp: detectInAppBrowser(ua, platform), device: appleDeviceName(ua, navigator.platform, navigator.maxTouchPoints) };
 }
 
+let shareNavigation = 0;
+
 export async function installPage(root: HTMLElement, linkId: string): Promise<void> {
+  const navigation = ++shareNavigation;
+  const current = () => navigation === shareNavigation && location.pathname.split("/").filter(Boolean).join("/") === `l/${encodeURIComponent(linkId)}`;
   setTheme("store", "ourapps");
   let data: LinkPage;
   try {
     data = await api<LinkPage>("GET", `/api/public/links/${encodeURIComponent(linkId)}`);
   } catch (err) {
+    if (!current()) return;
     if (err instanceof ApiError && err.status === 410) return inactive(root);
     return notFound(root, err instanceof ApiError && err.status === 404 ? "No app behind this link." : String(err));
   }
+  if (!current()) return;
+  const store = storeRedirectUrl(data);
+  if (store) {
+    location.replace(store);
+    return;
+  }
   const me = await whoAmI();
+  if (!current()) return;
   renderInstall(root, data, { me, pageUrl: `${location.origin}/l/${linkId}` });
   const marker = root.querySelector(".product");
   let busy = false;
@@ -241,9 +253,24 @@ interface InstallOpts {
 }
 
 export function deliveryChanged(previous: LinkPage, next: LinkPage): boolean {
+  if (previous.storeRedirect !== next.storeRedirect) return true;
   if (previous.release?.version !== next.release?.version) return true;
   if (previous.deliveryRevision !== undefined || next.deliveryRevision !== undefined) return previous.deliveryRevision !== next.deliveryRevision;
   return JSON.stringify([previous.release?.version, previous.release?.install, previous.release?.apple]) !== JSON.stringify([next.release?.version, next.release?.install, next.release?.apple]);
+}
+
+export function storeRedirectUrl(page: LinkPage): string | null {
+  if (page.preview || !page.linkId || !page.release || !page.storeRedirect) return null;
+  try {
+    const url = new URL(page.storeRedirect);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return null;
+    if (url.hostname === "apps.apple.com" && /^\/[a-z]{2}\/app\/id\d+$/.test(url.pathname) && !url.search) return url.href;
+    if (url.hostname === "play.google.com" && url.pathname === "/store/apps/details"
+        && url.searchParams.size === 1 && /^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$/.test(url.searchParams.get("id") ?? "")) return url.href;
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 // The version this device gets. iPhone and iPad get what TestFlight has and Android phones what the download installs

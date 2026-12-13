@@ -91,6 +91,7 @@ export interface HistoryEntry {
 
 export interface LinkPage {
   deliveryRevision?: string;
+  storeRedirect?: string | null;
   linkId: string | null;
   preview?: boolean;
   developer: { id: string; slug: string; displayName: string };

@@ -298,14 +298,14 @@ export async function checkInvitation(deps: Deps, url: string): Promise<LinkStat
 }
 
 // Public reads check pending approvals at most once a minute; Apple receives no changes here.
-export async function refreshApprovedVersions(env: Env, deps: Deps, app: AppRow): Promise<void> {
+export async function refreshApprovedVersions(env: Env, deps: Deps, app: AppRow, rewrapSecrets = true): Promise<void> {
   if (!app.ascAppId || !app.betaGroupId) return;
   if (app.testflightCheckedAt && deps.now().getTime() - Date.parse(app.testflightCheckedAt) < 60_000) return;
   const db = Db.from(env);
   const pending = await db.pendingTestflightBuilds(app.id, app.platform ?? "ios");
   if (pending.length === 0) return;
   try {
-    const apple = appleClient(env, deps, await loadSecrets(env, app.developerId, ["appleIssuerId", "appleKeyId", "applePrivateKey"]));
+    const apple = appleClient(env, deps, await loadSecrets(env, app.developerId, ["appleIssuerId", "appleKeyId", "applePrivateKey"], rewrapSecrets));
     for (const row of pending) {
       if (!row.buildId) continue;
       const detail = await apple.betaDetail(row.buildId);

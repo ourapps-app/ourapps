@@ -22,7 +22,7 @@ export interface AppManifest {
     // bundle is the Android App Bundle Google Play takes and applicationId its package name; the APK is what the install page offers.
     android: { apk: string; bundle?: string; applicationId?: string } | null;
     // testflight is the public invitation link, null until Apple approves the first build.
-    // devices is display only: which Apple devices the build targets; absent makes no claim.
+    // devices declares Apple device families; absent makes no compatibility claim.
     ios: { bundleId: string; testflight: string | null; devices?: IosDevice[] } | null;
     macos?: MacTarget | null;
     windows?: WindowsTarget | null;
