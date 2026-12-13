@@ -337,12 +337,15 @@ export async function setTarget(request: Request, env: Env, dev: Developer, id: 
 export async function updateApp(request: Request, env: Env, deps: Deps, dev: Developer, id: string): Promise<Response> {
   const db = Db.from(env);
   const app = await ownedApp(db, dev, id);
-  const previousMode = app.deliveryMode;
-  applyInput(app, await readJson<AppInput>(request));
+  const body = await readJson<AppInput>(request);
+  applyInput(app, body);
   app.updatedAt = deps.now().toISOString();
   await db.updateApp(app);
-  if (app.deliveryMode !== previousMode) await audit(request, env, deps, dev.id, "delivery-mode-changed", `${app.name}: ${app.deliveryMode}`);
-  return json({ app: publicApp(app) });
+  if (body.deliveryMode !== undefined) {
+    await db.setDeliveryMode(app.id, app.deliveryMode!);
+    await audit(request, env, deps, dev.id, "delivery-mode-changed", `${app.name}: ${app.deliveryMode}`);
+  }
+  return json({ app: publicApp(await ownedApp(db, dev, id)) });
 }
 
 // DELETE /api/dev/apps/:id

@@ -8,6 +8,7 @@ import { buildStatusCard, watchBuildStatus } from "../buildStatus.js";
 import { loadAppStoreCard } from "../appStore.js";
 import { loadApplePayCard } from "../applePay.js";
 import { loadGooglePlayCard } from "../googlePlay.js";
+import { deliveryModeField, deliveryModeUpdate } from "../deliveryMode.js";
 import { retainedTargetRelease, targetEnabled, targetSections, wireTargets } from "../targets.js";
 import { appIcon, callout, copyRow, copyText, emptyState, errorBox, fmtDate, icon, pill, statePill, toast, wireCopy, wireImages } from "../ui.js";
 import { AGENT_REPO_PROMPT, AGENT_STORE_PROMPT } from "./prompts.js";
@@ -287,7 +288,7 @@ export async function appForm(root: HTMLElement, appId: string | null): Promise<
     body.screenshots = lines("all");
     body.screenshotsByPlatform = Object.fromEntries(SCREENSHOT_PLATFORMS.map((p) => [p, lines(p)]));
     body.showOnPage = fd.get("showOnPage") === "on";
-    body.deliveryMode = fd.get("deliveryMode");
+    Object.assign(body, deliveryModeUpdate(app.deliveryMode, fd.get("deliveryMode")));
     let listingSaved = false;
     try {
       if (appId) {
@@ -1533,4 +1534,3 @@ async function refreshKeys(root: HTMLElement): Promise<void> {
 }
 
 export { raw, wireImages, copyText, ApiError };
-import { deliveryModeField } from "../deliveryMode.js";

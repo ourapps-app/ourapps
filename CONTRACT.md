@@ -470,6 +470,7 @@ redirect there, so home screen icons made from them open the app.
 The same `/l/<linkId>` share link serves testing instructions and finished store delivery.
 The owner chooses `deliveryMode`: `"testing"` (the default) or `"stores"`, through app settings
 or `PUT /api/dev/apps/:id`. Store publication does not change this choice.
+Updates change delivery mode only when the request explicitly supplies `deliveryMode`.
 Store mode ends testing instructions on share pages, without publishing an app, changing enrolled
 testers or changing installed-app update responses.
 Store-only delivery can open its verified public App Store or Google Play listing directly on a compatible device.

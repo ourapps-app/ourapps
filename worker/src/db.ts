@@ -560,14 +560,18 @@ export class Db {
   async updateApp(app: AppRow): Promise<void> {
     await this.d1
       .prepare(
-        `UPDATE apps SET name = ?, tagline = ?, description = ?, whats_new = ?, size = ?, min_os = ?, age_note = ?, privacy_summary = ?, icon_url = ?, screenshots = ?, screenshots_by_platform = ?, repo = ?, manifest_url = ?, bundle_id = ?, android_package = ?, show_on_page = ?, build_token_hash = ?, updated_at = ?, delivery_mode = ?
+        `UPDATE apps SET name = ?, tagline = ?, description = ?, whats_new = ?, size = ?, min_os = ?, age_note = ?, privacy_summary = ?, icon_url = ?, screenshots = ?, screenshots_by_platform = ?, repo = ?, manifest_url = ?, bundle_id = ?, android_package = ?, show_on_page = ?, build_token_hash = ?, updated_at = ?
          WHERE id = ?`,
       )
       .bind(
         app.name, app.tagline, app.description, app.whatsNew, app.size, app.minOs, app.ageNote, app.privacySummary, app.iconUrl, JSON.stringify(app.screenshots), JSON.stringify(app.screenshotsByPlatform),
-        app.repo, app.manifestUrl, app.bundleId, app.androidPackage ?? "", app.showOnPage ? 1 : 0, app.buildTokenHash, app.updatedAt, app.deliveryMode ?? "testing", app.id,
+        app.repo, app.manifestUrl, app.bundleId, app.androidPackage ?? "", app.showOnPage ? 1 : 0, app.buildTokenHash, app.updatedAt, app.id,
       )
       .run();
+  }
+
+  async setDeliveryMode(id: string, mode: "testing" | "stores"): Promise<void> {
+    await this.d1.prepare("UPDATE apps SET delivery_mode = ? WHERE id = ?").bind(mode, id).run();
   }
 
   async rehashBuildToken(id: string, hash: string): Promise<void> {

@@ -342,6 +342,24 @@ describe("published share links", () => {
     expect((await handle(request(linkId, ANDROID), env, deps)).status).toBe(302);
   });
 
+  it("does not restore store delivery through a stale unrelated application save", async () => {
+    const db = Db.from(env);
+    const stale = (await db.appById(appId))!;
+    expect(stale.deliveryMode).toBe("stores");
+    await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { deliveryMode: "testing" }), env, deps);
+    stale.tagline = "Saved concurrently";
+    await db.updateApp(stale);
+    expect((await db.appById(appId))?.deliveryMode).toBe("testing");
+    expect((await db.appById(appId))?.tagline).toBe(stale.tagline);
+    const metadata = await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { tagline: "Owner details" }), env, deps);
+    expect(await metadata.json()).toHaveProperty("app.deliveryMode", "testing");
+    await handle(api(cookie, "POST", `/api/dev/apps/${appId}/build-token`), env, deps);
+    expect((await db.appById(appId))?.deliveryMode).toBe("testing");
+    await fallback();
+    await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { deliveryMode: "stores" }), env, deps);
+    expect((await handle(request(linkId), env, deps)).status).toBe(302);
+  });
+
   it("requires Android device and system declarations with reliable browser hints", async () => {
     source.install.ios = null;
     await playRelease();

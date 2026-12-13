@@ -172,6 +172,7 @@ Field rules: `name` required; `repo` must be `owner/name`; `bundleId` is the App
 App object: `{ id, developerId, name, tagline, description, whatsNew, size, minOs, ageNote, privacySummary, iconUrl, screenshots, screenshotsByPlatform, repo, manifestUrl, bundleId, androidPackage, ascAppId, testflightUrl, showOnPage, deliveryMode, targets, createdAt, updatedAt }`.
 
 `deliveryMode` is `testing` by default. The owner deliberately selects `stores` to end testing instructions on share pages. With only store versions and verified production listings, a compatible device opens its store directly through the same share link; mixed versions, missing evidence and uncertain support keep the page. Store availability still depends on the person's account, country and device. This setting neither publishes the app nor changes `/latest` update semantics. Android automatic routing requires explicit `install.android.devices` (`phone` and/or `tablet`) and `minOsVersion`.
+Omitting `deliveryMode` from an app update preserves the saved choice.
 
 ## Target selection
 

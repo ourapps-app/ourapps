@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type LinkPage } from "./api.js";
 import { deliveryChanged, installPage, storeDeliveryPanel, storeRedirectUrl } from "./pages/public.js";
-import { deliveryModeField } from "./deliveryMode.js";
+import { deliveryModeField, deliveryModeUpdate } from "./deliveryMode.js";
 import { desktopPanel } from "./desktop.js";
 
 vi.mock("./api.js", async original => ({ ...await original<typeof import("./api.js")>(), api: vi.fn() }));
@@ -87,5 +87,13 @@ describe("verified store navigation", () => {
       expect(text).not.toContain("unknown apps");
     }
     expect(desktopPanel(data.release!, "macos", true, false).html).not.toContain("TestFlight");
+  });
+
+  it("omits an unchanged delivery choice from unrelated form saves", () => {
+    expect(deliveryModeUpdate(undefined, "testing")).toEqual({});
+    expect(deliveryModeUpdate("testing", "testing")).toEqual({});
+    expect(deliveryModeUpdate("stores", "stores")).toEqual({});
+    expect(deliveryModeUpdate("stores", "testing")).toEqual({ deliveryMode: "testing" });
+    expect(deliveryModeUpdate("testing", "stores")).toEqual({ deliveryMode: "stores" });
   });
 });
