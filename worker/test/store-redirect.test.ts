@@ -281,6 +281,9 @@ describe("published share links", () => {
     expect(response.status).toBe(302);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    const wait = await handle(api(null, "GET", `/l/${linkId}/wait/build`, undefined, { "User-Agent": IPHONE, "CF-IPCountry": "GB" }), env, deps);
+    expect(wait.status).toBe(302);
+    expect(wait.headers.get("Cache-Control")).toBe("private, no-store");
     const missing = await handle(request("missing"), env, deps);
     expect(missing.status).toBe(404);
     expect(missing.headers.get("Content-Type")).toBe("text/html");

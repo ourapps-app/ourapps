@@ -9,6 +9,7 @@ import { appleDeviceName, detectInAppBrowser, detectPlatform, type InAppBrowser,
 import { qrSvg, shareOrCopy } from "../qr.js";
 import { VIEW_ICON, VIEW_LABEL, availableViews, chooseView, shapeFor, showTabs, type ViewKind } from "../views.js";
 import { setTheme } from "../theme.js";
+import { matchRoute } from "../router.js";
 import { appIcon, avatar, callout, copyRow, fmtDate, icon, toast, wireCopy, wireImages } from "../ui.js";
 
 // Shared frame for every store-themed page.
@@ -178,7 +179,10 @@ let shareNavigation = 0;
 
 export async function installPage(root: HTMLElement, linkId: string): Promise<void> {
   const navigation = ++shareNavigation;
-  const current = () => navigation === shareNavigation && location.pathname.split("/").filter(Boolean).join("/") === `l/${encodeURIComponent(linkId)}`;
+  const current = () => {
+    const route = matchRoute(location.pathname);
+    return navigation === shareNavigation && route.page === "install" && route.linkId === linkId;
+  };
   setTheme("store", "ourapps");
   let data: LinkPage;
   try {

@@ -56,4 +56,12 @@ describe("verified store navigation", () => {
     await first;
     expect(location.replace).toHaveBeenCalledExactlyOnceWith("https://apps.apple.com/gb/app/id456");
   });
+
+  it("preserves the supported wait route when accepting a response", async () => {
+    const location = { pathname: "/l/private/wait/build", replace: vi.fn() };
+    vi.stubGlobal("location", location);
+    vi.mocked(api).mockResolvedValueOnce(page("https://apps.apple.com/gb/app/id123"));
+    await installPage({} as HTMLElement, "private");
+    expect(location.replace).toHaveBeenCalledExactlyOnceWith("https://apps.apple.com/gb/app/id123");
+  });
 });
