@@ -298,6 +298,35 @@ describe("published share links", () => {
     expect(seen.some(r => new URL(r.url).hostname === "itunes.apple.com")).toBe(true);
   });
 
+  it("reads the root HTML shell for testing, missing, revoked and late-revoked slash paths", async () => {
+    const paths: string[] = [];
+    env.ASSETS = { fetch: async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      paths.push(path);
+      if (path !== "/") return new Response(null, { status: 301, headers: { Location: path.replace(/\/{2,}/g, "/") } });
+      return new Response("<html>install page</html>", { headers: { "Content-Type": "text/html" } });
+    } } as unknown as Env["ASSETS"];
+    const db = Db.from(env);
+    const check = async (id: string, status: number) => {
+      const response = await handle(api(null, "GET", `/l//${id}/wait/build/`, undefined, { "User-Agent": IPHONE, "CF-IPCountry": "GB" }), env, deps);
+      expect(response.status).toBe(status);
+      expect(response.headers.has("Location")).toBe(false);
+      expect(response.headers.get("Content-Type")).toBe("text/html");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.text()).toContain("install page");
+    };
+    await db.setDeliveryMode(appId, "testing");
+    await check(linkId, 200);
+    await check("missing", 404);
+    await db.revokeLink(linkId, deps.now().toISOString());
+    await check(linkId, 410);
+    await env.DB.prepare("UPDATE links SET revoked_at = NULL WHERE id = ?").bind(linkId).run();
+    await db.setDeliveryMode(appId, "stores");
+    mutate = () => db.revokeLink(linkId, deps.now().toISOString());
+    await check(linkId, 410);
+    expect(paths).toEqual(["/", "/", "/", "/"]);
+  });
+
   it("uses a live listing after the owner ends testing, even with other development work", async () => {
     extraVersions = [{ id: "outside", type: "appStoreVersions", attributes: { versionString: "next", appVersionState: "PREPARE_FOR_SUBMISSION" } }];
     expect((await handle(request(linkId), env, deps)).status).toBe(302);

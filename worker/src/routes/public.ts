@@ -183,13 +183,17 @@ async function activeLink(env: Env, deps: Deps, linkId: string): Promise<{ link:
   return { link, app, dev };
 }
 
+function shareShell(request: Request, assets: NonNullable<Env["ASSETS"]>): Promise<Response> {
+  return assets.fetch(new Request(new URL("/", request.url), request));
+}
+
 export async function sharePage(request: Request, env: Env, deps: Deps, linkId: string): Promise<Response> {
   let app: AppRow;
   try {
     ({ app } = await activeLink(env, deps, linkId));
   } catch (error) {
     if (!(error instanceof HttpError) || ![404, 410].includes(error.status) || !env.ASSETS) throw error;
-    const page = await env.ASSETS.fetch(request);
+    const page = await shareShell(request, env.ASSETS);
     return new Response(page.body, { status: error.status, headers: page.headers });
   }
   const destination = request.method === "GET" ? (await storeRouting(request, env, deps, app)).destination : null;
@@ -199,11 +203,11 @@ export async function sharePage(request: Request, env: Env, deps: Deps, linkId: 
     current = await activeLink(env, deps, linkId);
   } catch (error) {
     if (!(error instanceof HttpError) || ![404, 410].includes(error.status) || !env.ASSETS) throw error;
-    const page = await env.ASSETS.fetch(request);
+    const page = await shareShell(request, env.ASSETS);
     return new Response(page.body, { status: error.status, headers: page.headers });
   }
   if (destination && JSON.stringify(current.app) === JSON.stringify(app)) return new Response(null, { status: 302, headers: { Location: destination } });
-  if (env.ASSETS) return env.ASSETS.fetch(request);
+  if (env.ASSETS) return shareShell(request, env.ASSETS);
   throw new HttpError(404, "not found");
 }
 
