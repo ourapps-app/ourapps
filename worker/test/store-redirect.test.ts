@@ -103,7 +103,7 @@ describe("published share links", () => {
     expect(response.headers.get("Vary")).toContain("User-Agent");
     expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    expect(seen.filter(r => r.url.includes("appstoreconnect")).every(r => r.method === "GET")).toBe(true);
+    expect(seen.filter(r => new URL(r.url).hostname === "api.appstoreconnect.apple.com").every(r => r.method === "GET")).toBe(true);
     expect(await Db.from(env).linkById(linkId)).not.toBeNull();
   });
 
@@ -202,7 +202,7 @@ describe("published share links", () => {
     source.install.ios = null;
     await fallback(IPHONE);
     expect((await handle(request(linkId, ANDROID), env, deps)).status).toBe(302);
-    expect(seen.filter(r => r.url.includes("androidpublisher.googleapis.com")).every(r => r.method === "GET")).toBe(true);
+    expect(seen.filter(r => new URL(r.url).hostname === "androidpublisher.googleapis.com").every(r => r.method === "GET")).toBe(true);
   });
 
   it("requires owner mode, current production publication and a public Google listing, not a stored rollout plan", async () => {
@@ -234,7 +234,7 @@ describe("published share links", () => {
     expect(response.headers.has("Location")).toBe(false);
     const latest = await response.json() as { version: string };
     expect(latest.version).toBe(source.version);
-    expect(seen.every(r => !r.url.includes("itunes.apple.com"))).toBe(true);
+    expect(seen.every(r => new URL(r.url).hostname !== "itunes.apple.com")).toBe(true);
   });
 
   it("does not rewrite credentials or change stored readiness while checking publication", async () => {
@@ -295,7 +295,7 @@ describe("published share links", () => {
       await env.DB.prepare("UPDATE apps SET delivery_mode = 'testing' WHERE id = ?").bind(appId).run();
     };
     await fallback();
-    expect(seen.some(r => r.url.includes("itunes.apple.com"))).toBe(true);
+    expect(seen.some(r => new URL(r.url).hostname === "itunes.apple.com")).toBe(true);
   });
 
   it("uses a live listing after the owner ends testing, even with other development work", async () => {
