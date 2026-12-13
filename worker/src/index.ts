@@ -8,7 +8,7 @@ import { tickTestflight } from "./testflight.js";
 import { privacyPage, tickAppStore } from "./appstore.js";
 import { tickGooglePlay } from "./googleplay.js";
 import * as dev from "./routes/dev.js";
-import { devPage, linkLatest, linkPage, linkQr, serveArtefact } from "./routes/public.js";
+import { devPage, linkLatest, linkPage, linkQr, serveArtefact, sharePage } from "./routes/public.js";
 import { serveWebApp, webAppLinkId } from "./webapp.js";
 
 // Sent on every response so browsers and scanners see a locked-down site.
@@ -48,6 +48,14 @@ export async function handle(request: Request, env: Env, deps: Deps = defaultDep
   }
   res = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!res.headers.has(k)) res.headers.set(k, v);
+  const path = new URL(request.url).pathname.split("/").filter(Boolean);
+  if (path[0] === "l" && (path.length === 2 || (path.length === 4 && path[2] === "wait"))) {
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("Vary", "User-Agent, Sec-CH-UA-Platform, Sec-CH-UA-Arch, Sec-CH-UA-Platform-Version, CF-IPCountry");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("Accept-CH", "Sec-CH-UA-Arch, Sec-CH-UA-Platform-Version");
+  }
   return res;
 }
 
@@ -56,6 +64,7 @@ async function route(request: Request, env: Env, deps: Deps): Promise<Response> 
   const parts = url.pathname.split("/").filter(Boolean);
   const m = request.method;
 
+  if (parts[0] === "l" && (parts.length === 2 || (parts.length === 4 && parts[2] === "wait")) && (m === "GET" || m === "HEAD")) return sharePage(request, env, deps, parts[1]);
   if (parts[0] === "dl" && parts.length === 2 && m === "GET") return serveArtefact(env, deps, parts[1]);
   if (parts[0] === "privacy" && parts.length === 2 && m === "GET") return privacyPage(env, parts[1]);
   if (parts[0] !== "api") {
@@ -84,7 +93,7 @@ async function route(request: Request, env: Env, deps: Deps): Promise<Response> 
 
   if (p[0] === "public") {
     if (p[1] === "dev" && p.length === 3 && m === "GET") return devPage(env, p[2]);
-    if (p[1] === "links" && p.length === 3 && m === "GET") return linkPage(env, deps, p[2]);
+    if (p[1] === "links" && p.length === 3 && m === "GET") return linkPage(request, env, deps, p[2]);
     if (p[1] === "links" && p.length === 4 && p[3] === "qr.svg" && m === "GET") return linkQr(env, deps, p[2]);
     if (p[1] === "links" && p.length === 4 && p[3] === "latest" && m === "GET") return linkLatest(env, deps, p[2]);
   }

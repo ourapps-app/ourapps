@@ -296,6 +296,7 @@ startButton.onclick = async () => {
       id: "share",
       title: "5. Share with your people (agent creates the link, you send it)",
       body: html`
+        <p>Keep the same share link through testing and public store delivery. Under <b>Share-link delivery</b> on the app's settings, choose <b>Testing and other versions</b> while testing, then deliberately choose <b>Finished store delivery</b> when testing instructions should end. With only store versions and verified production listings, a compatible device opens the App Store or Google Play directly. Mixed versions, uncertain support and unavailable listings keep the page. The store decides availability for each account, country and device; opening a listing does not guarantee installation or a particular build. This choice does not publish an app or change existing installations.</p>
         <p>Open the app, tap <b>Share links</b>, give the link a label and create it, or ask your agent: "create a share link for Poker Night labelled Thursday table". The link is <code>${origin}/l/</code> followed by a random id; it does not list anywhere and search engines are told to stay away. Sending it to the person is the part that stays with you.</p>
         <h3>Good habits</h3>
         <ul class="bullets">

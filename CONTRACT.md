@@ -306,6 +306,13 @@ on:
     types: [my-store-release]
 ```
 
+## Android store compatibility
+
+Optional `install.android.devices` lists `"phone"` and/or `"tablet"`, each once.
+Optional `install.android.minOsVersion` is the minimum Android version, such as `"12.0"`.
+Automatic store routing requires both declarations and a browser-provided system version;
+missing or ambiguous compatibility keeps the install page.
+
 ## Android version codes
 
 Android refuses an update whose `versionCode` is lower than the installed one, and Google Play a
@@ -457,6 +464,21 @@ redirect there, so home screen icons made from them open the app.
 - Storage, service workers and permissions belong to each link's origin. Allow the link
   origins (`^https://[0-9a-f]{16,64}\.ourapps\.app$`) in your API's CORS and use token
   authentication, not cookies.
+
+## Share-link store routing
+
+The same `/l/<linkId>` share link serves testing instructions and finished store delivery.
+The owner chooses `deliveryMode`: `"testing"` (the default) or `"stores"`, through app settings
+or `PUT /api/dev/apps/:id`. Store publication does not change this choice.
+Updates change delivery mode only when the request explicitly supplies `deliveryMode`.
+Store mode ends testing instructions on share pages, without publishing an app, changing enrolled
+testers or changing installed-app update responses.
+Store-only delivery can open its verified public App Store or Google Play listing directly on a compatible device.
+Other deliveries, uncertain compatibility and failed checks keep the install page. The decision
+is private and never cached. The public link-data response includes `storeRedirect` (a canonical
+store address or null) for browser navigation; previews and `/latest` do not redirect.
+The destination is a store listing, not a particular build. Each store decides availability for
+the person's account, country and device, including staged rollouts; routing does not guarantee installation.
 
 ## Optional: in-app updates
 

@@ -189,6 +189,7 @@ async function keyedChecks() {
     const missing = fields.filter((f) => !actual.includes(f));
     const extra = actual.filter((f) => !fields.includes(f));
     record(missing.length === 0 && extra.length === 0, "the App object matches agents.md", [missing.length ? `missing ${missing.join(", ")}` : "", extra.length ? `undocumented ${extra.join(", ")}` : ""].filter(Boolean).join("; "));
+    record(app.deliveryMode === "testing", "new apps default to testing delivery", app.deliveryMode);
 
     const got = await call("GET", P("/api/dev/apps/:id"), { pattern: "/api/dev/apps/:id" });
     expectStatus("GET /api/dev/apps/:id", got, 200);
@@ -201,9 +202,10 @@ async function keyedChecks() {
 
     const bad = await call("PUT", P("/api/dev/apps/:id"), { body: { bundleId: "not a bundle id" }, pattern: "/api/dev/apps/:id" });
     expectStatus("a malformed bundle ID is refused", bad, 400);
-    const updated = await call("PUT", P("/api/dev/apps/:id"), { body: { tagline: "Updated by the smoke check", screenshotsByPlatform: { web: ["https://example.com/shot.png"] } }, pattern: "/api/dev/apps/:id" });
+    const updated = await call("PUT", P("/api/dev/apps/:id"), { body: { tagline: "Updated by the smoke check", screenshotsByPlatform: { web: ["https://example.com/shot.png"] }, deliveryMode: "stores" }, pattern: "/api/dev/apps/:id" });
     expectStatus("PUT /api/dev/apps/:id", updated, 200);
     record(updated.json?.app?.tagline === "Updated by the smoke check" && updated.json?.app?.screenshotsByPlatform?.web?.length === 1, "the update is returned");
+    record(updated.json?.app?.deliveryMode === "stores", "the owner selects finished store delivery", updated.json?.app?.deliveryMode);
 
     const release = await call("GET", P("/api/dev/apps/:id/release"), { pattern: "/api/dev/apps/:id/release" });
     expectStatus("GET /api/dev/apps/:id/release", release, 200);
@@ -222,7 +224,8 @@ async function keyedChecks() {
       const L = (s) => s.replace(":id", linkId);
       const page = await call("GET", L("/api/public/links/:id"), { auth: "", pattern: "/api/public/links/:id" });
       expectStatus("GET /api/public/links/:id", page, 200);
-      expectKeys("public link page shape", page.json, ["linkId", "developer", "app", "release", "releaseError", "history", "screenshots"]);
+      expectKeys("public link page shape", page.json, ["linkId", "developer", "app", "release", "releaseError", "history", "screenshots", "storeRedirect"]);
+      record(page.json?.storeRedirect === null, "an unpublished app keeps the install page", page.json?.storeRedirect);
       record(!page.text.includes("ourapps-smoke-test"), "the public link data does not name the repository", page.json?.releaseError);
       const qr = await fetch(base + L("/api/public/links/:id/qr.svg"));
       exercised.add("GET /api/public/links/:id/qr.svg");

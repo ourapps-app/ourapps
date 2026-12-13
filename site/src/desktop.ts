@@ -35,7 +35,7 @@ export function packageLabel(pkg: DesktopPackage, platform: "macos" | "windows")
   return `${names.join(" and ")} · ${platform === "macos" ? "macOS" : "Windows"} ${pkg.minOsVersion} or later`;
 }
 
-export function desktopPanel(release: Release, platform: "macos" | "windows", matching: boolean): Raw {
+export function desktopPanel(release: Release, platform: "macos" | "windows", matching: boolean, testing = true): Raw {
   const target = release.install[platform];
   const mac = platform === "macos";
   const invite = mac ? readyInvitation(release, "macos") : null;
@@ -45,7 +45,8 @@ export function desktopPanel(release: Release, platform: "macos" | "windows", ma
     ${packages.map(pkg => html`<div class="card mt-s"><b>${packageLabel(pkg, platform)}</b><p class="small">${pkg.signing === "signed" ? "Signed" : mac ? "Unsigned" : "Unsigned · test download"}${mac ? ` · ${pkg.notarization === "notarized" ? "Notarized" : "Not notarized"}` : ""}</p>${matching ? html`<a class="btn" href="${pkg.url}">Download .${pkg.format}</a>` : html`<p class="small muted">Open this page on ${mac ? "a Mac" : "Windows"} to download.</p>`}</div>`)}
     ${mac ? html`<p class="small mt">Open the downloaded .dmg, then drag the app to Applications. To update, quit the app and replace it in Applications with the new version. To uninstall, move the app from Applications to the Trash.</p>` : html`<p class="small mt">Run the downloaded .exe installer and follow its instructions. To update, quit the app and run the new installer. To uninstall, use Settings, Apps, Installed apps, Uninstall.</p>`}
     <p class="small muted">${mac ? "macOS" : "Windows"} security checks and your organisation's policy apply to installed apps. An unsigned app may be blocked${mac ? "." : ", including by Windows Application Control."} Signing does not remove those checks.</p>` : html`<p class="muted">No direct package available.</p>`}
-    ${mac ? html`${storeLink(release, "macos", matching)}<h3 class="mt">Mac TestFlight</h3>${invite ? html`<p class="small">TestFlight version ${invite.version}${target && "testflight" in target && target.testflight ? ` · macOS ${target.testflight.minOsVersion} or later · ${target.testflight.architectures.map(a => a === "arm64" ? "Apple silicon" : "Intel").join(" and ")}` : ""}.</p><p class="small">Install TestFlight on your Mac, open the invitation on that Mac, then choose Accept and Install.</p>${matching ? html`<a class="btn" href="${invite.testflightUrl}">Open Mac invitation</a>` : html`<p class="small muted">Open this page on a Mac to accept its invitation.</p>`}<p class="small"><a href="${APPLE_TESTING_DOCS}">Apple's TestFlight instructions</a></p>` : html`<p class="muted">Mac TestFlight invitation unavailable.</p>`}${iosOnMacPanel(release, matching)}` : ""}
+    ${mac ? storeLink(release, "macos", matching) : ""}
+    ${mac && testing ? html`<h3 class="mt">Mac TestFlight</h3>${invite ? html`<p class="small">TestFlight version ${invite.version}${target && "testflight" in target && target.testflight ? ` · macOS ${target.testflight.minOsVersion} or later · ${target.testflight.architectures.map(a => a === "arm64" ? "Apple silicon" : "Intel").join(" and ")}` : ""}.</p><p class="small">Install TestFlight on your Mac, open the invitation on that Mac, then choose Accept and Install.</p>${matching ? html`<a class="btn" href="${invite.testflightUrl}">Open Mac invitation</a>` : html`<p class="small muted">Open this page on a Mac to accept its invitation.</p>`}<p class="small"><a href="${APPLE_TESTING_DOCS}">Apple's TestFlight instructions</a></p>` : html`<p class="muted">Mac TestFlight invitation unavailable.</p>`}${iosOnMacPanel(release, matching)}` : ""}
   </div>`;
 }
 

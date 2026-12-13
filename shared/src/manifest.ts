@@ -20,9 +20,9 @@ export interface AppManifest {
   install: {
     pwa: string | null;
     // bundle is the Android App Bundle Google Play takes and applicationId its package name; the APK is what the install page offers.
-    android: { apk: string; bundle?: string; applicationId?: string } | null;
+    android: { apk: string; bundle?: string; applicationId?: string; devices?: ("phone" | "tablet")[]; minOsVersion?: string } | null;
     // testflight is the public invitation link, null until Apple approves the first build.
-    // devices is display only: which Apple devices the build targets; absent makes no claim.
+    // devices declares Apple device families; absent makes no compatibility claim.
     ios: { bundleId: string; testflight: string | null; devices?: IosDevice[] } | null;
     macos?: MacTarget | null;
     windows?: WindowsTarget | null;
@@ -96,6 +96,8 @@ export function validateManifest(input: unknown): ManifestResult {
     else {
       if (android.bundle !== undefined && android.bundle !== null && !isHttpsUrl(android.bundle)) errors.push("install.android.bundle must be an https URL or null");
       if (android.applicationId !== undefined && !isPackageName(android.applicationId)) errors.push("install.android.applicationId must be an Android application ID such as com.example.app");
+      if (android.minOsVersion !== undefined && (typeof android.minOsVersion !== "string" || !/^\d+(\.\d+)*$/.test(android.minOsVersion))) errors.push("install.android.minOsVersion must be an Android version such as 12.0");
+      if (android.devices !== undefined && (!Array.isArray(android.devices) || android.devices.length === 0 || !android.devices.every(d => d === "phone" || d === "tablet") || new Set(android.devices).size !== android.devices.length)) errors.push('install.android.devices must list "phone" and/or "tablet", each once');
     }
   }
 
@@ -123,10 +125,10 @@ export function validateManifest(input: unknown): ManifestResult {
   // install keeps only the fields above, so nothing else a release carries reaches an install page.
   const manifest = input as unknown as AppManifest;
   const iosIn = ios as Record<string, unknown> | null;
-  const androidIn = android as { apk: string; bundle?: string | null; applicationId?: string } | null;
+  const androidIn = android as NonNullable<AppManifest["install"]["android"]> | null;
   manifest.install = {
     pwa: pwa as string | null,
-    android: androidIn === null ? null : { apk: androidIn.apk, ...(androidIn.bundle ? { bundle: androidIn.bundle } : {}), ...(androidIn.applicationId ? { applicationId: androidIn.applicationId } : {}) },
+    android: androidIn === null ? null : { apk: androidIn.apk, ...(androidIn.bundle ? { bundle: androidIn.bundle } : {}), ...(androidIn.applicationId ? { applicationId: androidIn.applicationId } : {}), ...(androidIn.devices ? { devices: [...androidIn.devices] } : {}), ...(androidIn.minOsVersion ? { minOsVersion: androidIn.minOsVersion } : {}) },
     ios: iosIn === null ? null : { bundleId: iosIn.bundleId as string, testflight: (iosIn.testflight as string | null | undefined) ?? null, ...(iosIn.devices ? { devices: iosIn.devices as IosDevice[] } : {}) },
   };
   for (const platform of ["macos", "windows"] as const) {

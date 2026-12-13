@@ -25,6 +25,7 @@ type AppInput = Partial<Record<"name" | "tagline" | "description" | "whatsNew" |
   screenshots?: unknown;
   screenshotsByPlatform?: unknown;
   showOnPage?: unknown;
+  deliveryMode?: unknown;
 };
 
 function buildTokenHash(env: Env, token: string): Promise<string> {
@@ -52,6 +53,10 @@ function publicApp(app: AppRow) {
 }
 
 function applyInput(app: AppRow, body: AppInput): void {
+  if (body.deliveryMode !== undefined) {
+    if (body.deliveryMode !== "testing" && body.deliveryMode !== "stores") throw new HttpError(400, "deliveryMode must be testing or stores");
+    app.deliveryMode = body.deliveryMode;
+  }
   if (body.name !== undefined) app.name = text(body.name, 80);
   if (app.name === "") throw new HttpError(400, "name is required");
   if (body.repo !== undefined) app.repo = text(body.repo, 120);
@@ -332,10 +337,15 @@ export async function setTarget(request: Request, env: Env, dev: Developer, id: 
 export async function updateApp(request: Request, env: Env, deps: Deps, dev: Developer, id: string): Promise<Response> {
   const db = Db.from(env);
   const app = await ownedApp(db, dev, id);
-  applyInput(app, await readJson<AppInput>(request));
+  const body = await readJson<AppInput>(request);
+  applyInput(app, body);
   app.updatedAt = deps.now().toISOString();
   await db.updateApp(app);
-  return json({ app: publicApp(app) });
+  if (body.deliveryMode !== undefined) {
+    await db.setDeliveryMode(app.id, app.deliveryMode!);
+    await audit(request, env, deps, dev.id, "delivery-mode-changed", `${app.name}: ${app.deliveryMode}`);
+  }
+  return json({ app: publicApp(await ownedApp(db, dev, id)) });
 }
 
 // DELETE /api/dev/apps/:id

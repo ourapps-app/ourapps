@@ -9,6 +9,7 @@ import { appleDeviceName, detectInAppBrowser, detectPlatform, type InAppBrowser,
 import { qrSvg, shareOrCopy } from "../qr.js";
 import { VIEW_ICON, VIEW_LABEL, availableViews, chooseView, shapeFor, showTabs, type ViewKind } from "../views.js";
 import { setTheme } from "../theme.js";
+import { matchRoute } from "../router.js";
 import { appIcon, avatar, callout, copyRow, fmtDate, icon, toast, wireCopy, wireImages } from "../ui.js";
 
 // Shared frame for every store-themed page.
@@ -174,16 +175,31 @@ export function detect(): Detected {
   return { platform, inApp: detectInAppBrowser(ua, platform), device: appleDeviceName(ua, navigator.platform, navigator.maxTouchPoints) };
 }
 
+let shareNavigation = 0;
+
 export async function installPage(root: HTMLElement, linkId: string): Promise<void> {
+  const navigation = ++shareNavigation;
+  const current = () => {
+    const route = matchRoute(location.pathname);
+    return navigation === shareNavigation && route.page === "install" && route.linkId === linkId;
+  };
   setTheme("store", "ourapps");
   let data: LinkPage;
   try {
     data = await api<LinkPage>("GET", `/api/public/links/${encodeURIComponent(linkId)}`);
   } catch (err) {
+    if (!current()) return;
     if (err instanceof ApiError && err.status === 410) return inactive(root);
     return notFound(root, err instanceof ApiError && err.status === 404 ? "No app behind this link." : String(err));
   }
+  if (!current()) return;
+  const store = storeRedirectUrl(data);
+  if (store) {
+    location.replace(store);
+    return;
+  }
   const me = await whoAmI();
+  if (!current()) return;
   renderInstall(root, data, { me, pageUrl: `${location.origin}/l/${linkId}` });
   const marker = root.querySelector(".product");
   let busy = false;
@@ -241,9 +257,26 @@ interface InstallOpts {
 }
 
 export function deliveryChanged(previous: LinkPage, next: LinkPage): boolean {
+  if (previous.app?.deliveryMode !== next.app?.deliveryMode) return true;
+  if (previous.storeRedirect !== next.storeRedirect) return true;
+  if (JSON.stringify([previous.release?.appStore, previous.release?.googlePlay]) !== JSON.stringify([next.release?.appStore, next.release?.googlePlay])) return true;
   if (previous.release?.version !== next.release?.version) return true;
   if (previous.deliveryRevision !== undefined || next.deliveryRevision !== undefined) return previous.deliveryRevision !== next.deliveryRevision;
   return JSON.stringify([previous.release?.version, previous.release?.install, previous.release?.apple]) !== JSON.stringify([next.release?.version, next.release?.install, next.release?.apple]);
+}
+
+export function storeRedirectUrl(page: LinkPage): string | null {
+  if (page.preview || !page.linkId || !page.release || !page.storeRedirect) return null;
+  try {
+    const url = new URL(page.storeRedirect);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return null;
+    if (url.hostname === "apps.apple.com" && /^\/[a-z]{2}\/app\/id\d+$/.test(url.pathname) && !url.search) return url.href;
+    if (url.hostname === "play.google.com" && url.pathname === "/store/apps/details"
+        && url.searchParams.size === 1 && /^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$/.test(url.searchParams.get("id") ?? "")) return url.href;
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 // The version this device gets. iPhone and iPad get what TestFlight has and Android phones what the download installs
@@ -279,7 +312,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
   const blocked = Boolean(d.inApp && !d.inApp.installWorks) || !data.release || !hasDelivery(data);
   const history = data.history ?? [];
   // The latest release's notes are the truth; the dashboard field only fills in when there are none.
-  const version = deviceVersion(data.release, d.platform);
+  const version = app.deliveryMode === "stores" ? undefined : deviceVersion(data.release, d.platform);
   const latest = history.find((h) => h.version === version) ?? history[0];
   const whatsNew = latest?.notes || app.whatsNew || "";
   const updated = latest?.date ?? (history.length === 0 ? app.updatedAt : null);
@@ -287,7 +320,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
   setTheme("store", `${name} by ${data.developer.displayName}`);
 
   const facts: Raw[] = [];
-  if (data.release) facts.push(html`<div class="fact"><b>Version</b><span>${version}</span></div>`);
+  if (data.release && version) facts.push(html`<div class="fact"><b>Version</b><span>${version}</span></div>`);
   if (app.ageNote) facts.push(html`<div class="fact"><b>Age</b><span>${factLines(app.ageNote)}</span></div>`);
   if (data.release && data.release.maxPlayers > 1) facts.push(html`<div class="fact"><b>Players</b><span>${data.release.minPlayers === data.release.maxPlayers ? data.release.minPlayers : `${data.release.minPlayers} to ${data.release.maxPlayers}`}</span></div>`);
   if (app.size) facts.push(html`<div class="fact"><b>Size</b><span>${factLines(app.size)}</span></div>`);
@@ -310,7 +343,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
         ${opts.example ? html`<div class="owner-bar"><span class="pill">Example</span> This is the page the people you share with would get for an imaginary app. Nothing installs. <a href="/example">Why Poker Night</a> <a href="/dev">Build yours</a></div>` : ""}
         ${opts.preview ? html`<div class="owner-bar"><span class="pill">Preview</span> This is how the install page looks to the people you share with. Install buttons are shown; this preview is not a share link. <a href="/dev/apps/${app.id}">Back to the app</a></div>` : ""}
         ${owner && !opts.preview && !opts.example ? html`<div class="owner-bar"><span class="pill">You</span> You are the developer of this app. <a href="/dev/apps/${app.id}">Edit</a> <a href="/dev/apps/${app.id}/links">Links</a></div>` : ""}
-        ${(owner || opts.preview) && !opts.example && data.release?.install.ios && !data.release.install.ios.testflight && !data.release.appStore?.ios
+        ${(owner || opts.preview) && !opts.example && app.deliveryMode !== "stores" && data.release?.install.ios && !data.release.install.ios.testflight && !data.release.appStore?.ios
           ? html`<div class="owner-bar"><span class="pill warn">iPhone</span> TestFlight is not open yet, so people on iPhone and iPad see "Coming to ${d.device} soon". <a href="/dev/apps/${app.id}#testflight">What it is waiting for</a></div>`
           : ""}
         <header class="product">
@@ -332,7 +365,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
             ? installArea(data, d, name, opts.preview === true)
             : shown.map((v) => html`<div ${tabbed ? html`role="tabpanel" id="panel-${v}" aria-labelledby="tab-${v}"` : ""} data-panel="${v ?? "none"}" ${tabbed && v !== current ? raw("hidden") : ""}>${installPanel(v, data, d, name, opts.pageUrl)}</div>`)
         }</div>
-        ${!blocked && (d.platform === "ios" || d.platform === "android") && data.release?.install.tvos ? televisionPanel(data.release, opts.pageUrl, d.platform === "ios") : ""}
+        ${!blocked && (d.platform === "ios" || d.platform === "android") && data.release?.install.tvos ? (app.deliveryMode === "stores" ? storeDeliveryPanel("tvos", data) : televisionPanel(data.release, opts.pageUrl, d.platform === "ios")) : ""}
 
         <section class="store-section">
           <h2>Preview</h2>
@@ -341,11 +374,11 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
 
         <section class="store-section">
           <h2>About</h2>
-          <div class="readmore" id="about">${description ? paragraphs(description) : html`<p class="muted">${name} is an app ${data.developer.displayName} built and shares privately with the people it is for. There is no store listing, no advertising and no account to create.</p>`}</div>
+          <div class="readmore" id="about">${description ? paragraphs(description) : html`<p class="muted">${name} is an app ${data.developer.displayName} built and shares with the people it is for.</p>`}</div>
           <button class="link-btn readmore-btn" id="more" hidden>more</button>
         </section>
 
-        ${whatsNew ? html`<section class="store-section"><h2>What's new</h2>${data.release ? html`<p class="sub">Version ${version}</p>` : ""}${notesHtml(whatsNew)}</section>` : ""}
+        ${whatsNew ? html`<section class="store-section"><h2>What's new</h2>${version ? html`<p class="sub">Version ${version}</p>` : ""}${notesHtml(whatsNew)}</section>` : ""}
 
         <section class="store-section">
           <h2>App privacy</h2>
@@ -499,6 +532,12 @@ function ctaArea(data: LinkPage, d: Detected, name: string): Raw {
   if (!data.release) return html`<span class="pill warn">${icon("info", "icon-16")} No build published yet</span>`;
   if (!hasDelivery(data)) return html`<span class="pill">No install options available</span>`;
   const install = data.release.install;
+  if (data.app.deliveryMode === "stores") {
+    const url = d.platform === "ios" ? data.release.appStore?.ios : d.platform === "android" ? data.release.googlePlay?.store : d.platform === "macos" ? data.release.appStore?.macos : null;
+    if (url) return html`<a class="btn get" href="${url}">Open store listing</a>`;
+    if (d.platform === "ios" || d.platform === "android") return install.pwa ? html`<a class="btn get" href="${install.pwa}">Open web app</a>` : html`<span class="pill">Store availability unconfirmed for this device</span>`;
+    if (!install.pwa && !install.macos?.packages.length && !install.windows?.packages.length) return html`<span class="pill">Store availability unconfirmed for this device</span>`;
+  }
   if (d.inApp && !d.inApp.installWorks) return html`<button class="btn get" data-get>Get</button><span class="small muted">Open in ${d.platform === "ios" ? "Safari" : "Chrome"} first</span>`;
   if (d.platform === "ios") {
     if (install.ios?.testflight) return html`<button class="btn get" data-get>Get</button><span class="small muted">via Apple's TestFlight${data.release.appStore?.ios ? " or the App Store" : ""}</span>`;
@@ -539,10 +578,13 @@ function installPanel(view: ViewKind | null, data: LinkPage, d: Detected, name: 
   const install = data.release!.install;
   const deviceWord = d.platform === "macos" ? "Mac" : d.platform === "windows" ? "Windows" : d.platform === "other" ? "this device" : d.platform === "android" ? "Android" : d.device;
   if (view === null) return html`<div class="install-card"><h3>Not on ${deviceWord} yet</h3><p class="muted">There is no ${deviceWord} version of ${name} at the moment.</p></div>`;
-  if (view === "macos" || view === "windows") return desktopPanel(data.release!, view, d.platform === view);
-  if (view === "tvos") return televisionPanel(data.release!, pageUrl);
+  const stores = data.app.deliveryMode === "stores";
+  if (stores && view === "macos" && !install.macos?.packages.length) return storeDeliveryPanel(view, data);
+  if (view === "macos" || view === "windows") return desktopPanel(data.release!, view, d.platform === view, !stores);
+  if (view === "tvos") return stores ? storeDeliveryPanel(view, data) : televisionPanel(data.release!, pageUrl);
   const remote = d.platform === "other" || d.platform === "macos" || d.platform === "windows";
   if (view === "web") return remote ? webOnComputer(install.pwa!, name) : pwaSteps(install.pwa!, d.platform);
+  if (data.app.deliveryMode === "stores") return storeDeliveryPanel(view, data);
   const store = data.release!.appStore?.ios ?? null;
   const play = data.release!.googlePlay ?? { store: null, testing: null };
   if (remote) return remoteCard(view, install, pageUrl, (view === "android" ? data.release!.androidVersion : data.release!.testflightVersion) ?? null, data.release!.version, view === "android" ? play.store : store);
@@ -551,6 +593,15 @@ function installPanel(view: ViewKind | null, data: LinkPage, d: Detected, name: 
   if (install.ios?.testflight) return testflightSteps(name, d.device, install.ios.testflight, note, store);
   if (store) return appStoreSteps(name, d.device, store, note);
   return iosComingSoon(name, d.device, install.pwa);
+}
+
+export function storeDeliveryPanel(view: "iphone" | "ipad" | "android" | "macos" | "tvos", data: LinkPage): Raw {
+  const android = view === "android";
+  const url = android ? data.release?.googlePlay?.store : data.release?.appStore?.[view === "macos" || view === "tvos" ? view : "ios"];
+  return html`<div class="install-card">
+    <h3>${android ? "Google Play" : "App Store"}</h3>
+    ${url ? html`<p class="muted small">Open the public listing on a compatible device. The store decides availability for your account, country and device; opening the listing does not guarantee installation.</p>${android ? googlePlayLink(url) : appStoreLink(url)}` : html`<p class="muted">Public store availability is unconfirmed. Try again later or ask the developer.</p>`}
+  </div>`;
 }
 
 const TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664";
