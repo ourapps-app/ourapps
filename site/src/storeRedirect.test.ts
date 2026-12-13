@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type LinkPage } from "./api.js";
-import { deliveryChanged, installPage, storeRedirectUrl } from "./pages/public.js";
+import { deliveryChanged, installPage, storeDeliveryPanel, storeRedirectUrl } from "./pages/public.js";
+import { deliveryModeField } from "./deliveryMode.js";
+import { desktopPanel } from "./desktop.js";
 
 vi.mock("./api.js", async original => ({ ...await original<typeof import("./api.js")>(), api: vi.fn() }));
 vi.mock("./theme.js", () => ({ setTheme: vi.fn() }));
@@ -30,6 +32,10 @@ describe("verified store navigation", () => {
   it("notices publication on the same link without changing the app version", () => {
     expect(deliveryChanged(page(null), page("https://apps.apple.com/gb/app/id123"))).toBe(true);
     expect(deliveryChanged(page(null), page(null))).toBe(false);
+    const previous = page(null, { deliveryRevision: "same" });
+    const next = structuredClone(previous);
+    next.release!.appStore = { ios: "https://apps.apple.com/gb/app/id123", macos: null, tvos: null };
+    expect(deliveryChanged(previous, next)).toBe(true);
   });
 
   it("does not redirect a delayed response after navigation to another page", async () => {
@@ -63,5 +69,23 @@ describe("verified store navigation", () => {
     vi.mocked(api).mockResolvedValueOnce(page("https://apps.apple.com/gb/app/id123"));
     await installPage({} as HTMLElement, "private");
     expect(location.replace).toHaveBeenCalledExactlyOnceWith("https://apps.apple.com/gb/app/id123");
+  });
+
+  it("shows a deliberate testing/store choice and explains store-controlled eligibility", () => {
+    expect(deliveryModeField().html).toContain('value="testing" selected');
+    expect(deliveryModeField("stores").html).toContain('value="stores" selected');
+    expect(deliveryModeField("stores").html).toContain("does not guarantee installation");
+  });
+
+  it("does not offer testing instructions in finished store panels", () => {
+    const data = page(null, { app: { deliveryMode: "stores" } as LinkPage["app"] });
+    data.release!.install = { pwa: null, ios: null, android: null };
+    for (const view of ["iphone", "ipad", "android", "macos", "tvos"] as const) {
+      const text = storeDeliveryPanel(view, data).html;
+      expect(text).toContain("unconfirmed");
+      expect(text).not.toContain("TestFlight");
+      expect(text).not.toContain("unknown apps");
+    }
+    expect(desktopPanel(data.release!, "macos", true, false).html).not.toContain("TestFlight");
   });
 });

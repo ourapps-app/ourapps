@@ -15,7 +15,7 @@ import { refreshApprovedVersions } from "../testflight.js";
 import { APPLE_PLATFORMS, type ApplePlatform } from "../apple-platform.js";
 import { fetchUpstream, loadManifest, resolveRelease } from "../upstream.js";
 import { isBundleUrl, webAppUrl } from "../webapp.js";
-import { publishedStoreDestination } from "../store-redirect.js";
+import { storeRouting } from "../store-redirect.js";
 
 export function appDetails(app: AppRow) {
   return {
@@ -32,6 +32,7 @@ export function appDetails(app: AppRow) {
     screenshots: app.screenshots,
     screenshotsByPlatform: app.screenshotsByPlatform,
     updatedAt: app.updatedAt,
+    deliveryMode: app.deliveryMode ?? "testing",
   };
 }
 
@@ -137,6 +138,11 @@ export async function buildLinkPage(env: Env, deps: Deps, app: AppRow, dev: Deve
   }
   const appStore = projectAppStore(revisionManifest, storeLinks);
   const googlePlay = projectGooglePlay(revisionManifest, await googlePlayLinks(env, app));
+  if (app.deliveryMode === "stores") {
+    apple = { ios: null, macos: null, tvos: null, iosOnMac: null };
+    googlePlay.testing = null;
+    if (manifest?.install.ios) manifest.install.ios.testflight = null;
+  }
   return {
     deliveryRevision: await deliveryRevision(revisionManifest, apple, appStore, googlePlay, play),
     linkId,
@@ -186,7 +192,7 @@ export async function sharePage(request: Request, env: Env, deps: Deps, linkId: 
     const page = await env.ASSETS.fetch(request);
     return new Response(page.body, { status: error.status, headers: page.headers });
   }
-  const destination = request.method === "GET" ? await publishedStoreDestination(request, env, deps, app) : null;
+  const destination = request.method === "GET" ? (await storeRouting(request, env, deps, app)).destination : null;
   // Recheck after remote reads so a link revoked during verification cannot redirect.
   let current: Awaited<ReturnType<typeof activeLink>>;
   try {
@@ -205,7 +211,14 @@ export async function sharePage(request: Request, env: Env, deps: Deps, linkId: 
 export async function linkPage(request: Request, env: Env, deps: Deps, linkId: string): Promise<Response> {
   const { link, app, dev } = await activeLink(env, deps, linkId);
   const page = await buildLinkPage(env, deps, app, dev, link.id);
-  const storeRedirect = await publishedStoreDestination(request, env, deps, app);
+  const routing = await storeRouting(request, env, deps, app);
+  const storeRedirect = routing.destination;
+  if (app.deliveryMode === "stores" && page.release) {
+    page.release.appStore = routing.appStore;
+    page.release.googlePlay = routing.googlePlay;
+    page.release.apple = { ios: null, macos: null, tvos: null, iosOnMac: null };
+    if (page.release.install.ios) page.release.install.ios.testflight = null;
+  }
   const current = await activeLink(env, deps, linkId);
   // The reason can name a private repository; friends only learn that no build is out yet.
   return json({ ...page, storeRedirect: JSON.stringify(current.app) === JSON.stringify(app) ? storeRedirect : null, releaseError: page.releaseError ? "no published build yet" : null });

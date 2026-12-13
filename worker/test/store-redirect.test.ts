@@ -17,6 +17,8 @@ describe("published share links", () => {
   let source: AppManifest, state: string, listing: Record<string, unknown>, playState: string;
   let seen: { url: string; method: string }[], listingStatus: number, mutate: (() => Promise<void>) | null;
   let store: AppStoreVersionRow;
+  let publishedVersion: string;
+  let playHtml: string;
   let extraVersions: Record<string, unknown>[], groupBuilds: Record<string, unknown>[], groupNext: string | null;
 
   beforeEach(async () => {
@@ -25,6 +27,8 @@ describe("published share links", () => {
     source = structuredClone(manifest) as AppManifest;
     source.install.android = null;
     source.install.ios!.devices = ["iphone", "ipad"];
+    publishedVersion = source.version;
+    playHtml = '<html><link rel="canonical" href="https://play.google.com/store/apps/details?id=com.example.skull&amp;hl=en_US"></html>';
     state = "READY_FOR_DISTRIBUTION";
     playState = "RELEASE_LIFECYCLE_STATE_PUBLISHED";
     listingStatus = 200;
@@ -39,7 +43,7 @@ describe("published share links", () => {
       seen.push({ url: url.href, method: request.method });
       if (url.pathname === "/repos/o/skull/releases/latest") return jsonRes({ assets: [{ name: "my-app.json", url: "https://api.github.com/manifest" }] });
       if (url.pathname === "/manifest") return jsonRes(source);
-      if (url.host === "api.appstoreconnect.apple.com" && url.pathname === "/v1/apps/123/appStoreVersions") return jsonRes({ data: [{ id: "version-1", type: "appStoreVersions", attributes: { versionString: source.version, appVersionState: state } }, ...extraVersions] });
+      if (url.host === "api.appstoreconnect.apple.com" && url.pathname === "/v1/apps/123/appStoreVersions") return jsonRes({ data: [{ id: "version-1", type: "appStoreVersions", attributes: { versionString: publishedVersion, appVersionState: state } }, ...extraVersions] });
       if (url.host === "api.appstoreconnect.apple.com" && url.pathname === "/v1/betaGroups/group-1/builds") return jsonRes({ data: groupBuilds, links: { next: groupNext } });
       if (url.host === "api.appstoreconnect.apple.com" && url.pathname === "/v1/appStoreVersions/version-1") return jsonRes({ data: { id: "version-1", type: "appStoreVersions", attributes: { versionString: source.version, appVersionState: state } } });
       if (url.host === "itunes.apple.com") {
@@ -47,14 +51,14 @@ describe("published share links", () => {
         return jsonRes({ results: [listing] }, listingStatus);
       }
       if (url.host === "oauth2.googleapis.com") return jsonRes({ access_token: "google-test", expires_in: 3600 });
-      if (url.host === "androidpublisher.googleapis.com") return jsonRes({ releases: [{ releaseLifecycleState: playState, activeArtifacts: [{ versionCode: 8 }] }] });
-      if (url.host === "play.google.com") return new Response('<html><link rel="canonical" href="https://play.google.com/store/apps/details?id=com.example.skull"></html>', { status: listingStatus });
+      if (url.host === "androidpublisher.googleapis.com") return jsonRes({ releases: [{ track: "production", releaseLifecycleState: playState, activeArtifacts: [{ versionCode: 8 }] }] });
+      if (url.host === "play.google.com") return new Response(playHtml, { status: listingStatus });
       return new Response("no stub", { status: 599 });
     });
     cookie = await signIn(env, deps);
     ({ appId, linkId } = await createSkull(env, deps, cookie));
     const db = Db.from(env), app = (await db.appById(appId))!;
-    await env.DB.prepare("UPDATE apps SET bundle_id = ?, asc_app_id = ?, android_package = ?, beta_group_id = 'group-1' WHERE id = ?").bind(source.install.ios!.bundleId, "123", "com.example.skull", appId).run();
+    await env.DB.prepare("UPDATE apps SET bundle_id = ?, asc_app_id = ?, android_package = ?, beta_group_id = 'group-1', delivery_mode = 'stores' WHERE id = ?").bind(source.install.ios!.bundleId, "123", "com.example.skull", appId).run();
     await saveSecrets(env, app.developerId, {
       appleIssuerId: "issuer", appleKeyId: "key", applePrivateKey: await applePem(),
       googleServiceAccount: JSON.stringify({ type: "service_account", client_email: "test@example.com", private_key: await rsaPem(), project_id: "test" }),
@@ -80,7 +84,7 @@ describe("published share links", () => {
   }
 
   async function playRelease() {
-    source.install.android = { apk: "https://example.com/app.apk", applicationId: "com.example.skull" };
+    source.install.android = { apk: "https://example.com/app.apk", applicationId: "com.example.skull", devices: ["phone"], minOsVersion: "12" };
     await Db.from(env).insertGooglePlayRelease({
       appId, track: "production", version: source.version, versionCode: 8, bundleUrl: "https://example.com/app.aab", status: "completed", userFraction: null,
       stage: "live", googleState: playState, message: null, committedAt: deps.now().toISOString(), checkedAt: deps.now().toISOString(), liveAt: deps.now().toISOString(), updatedAt: deps.now().toISOString(),
@@ -88,11 +92,10 @@ describe("published share links", () => {
   }
 
   it("keeps the same link from testing through verified public publication", async () => {
-    store.stage = "in-review";
-    await Db.from(env).putAppStoreVersion(store);
+    await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { deliveryMode: "testing" }), env, deps);
     await fallback();
-    store.stage = "ready";
-    await Db.from(env).putAppStoreVersion(store);
+    const changed = await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { deliveryMode: "stores" }), env, deps);
+    expect(changed.status).toBe(200);
     const response = await handle(request(linkId), env, deps);
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toBe("https://apps.apple.com/gb/app/id123");
@@ -114,12 +117,12 @@ describe("published share links", () => {
     await fallback();
   });
 
-  it("does not confuse approval, replaced versions or a failed check with publication", async () => {
+  it("does not confuse approval or replaced versions with publication, but verifies fresh evidence over stale records", async () => {
     for (state of ["PENDING_DEVELOPER_RELEASE", "REPLACED_WITH_NEW_VERSION", "REJECTED"]) await fallback();
     state = "READY_FOR_DISTRIBUTION";
     store.errors.follow = "Could not check with Apple";
     await Db.from(env).putAppStoreVersion(store);
-    await fallback();
+    expect((await handle(request(linkId), env, deps)).status).toBe(302);
   });
 
   it("requires declared and store-confirmed iPad support", async () => {
@@ -155,15 +158,12 @@ describe("published share links", () => {
     await fallback();
   });
 
-  it("keeps unfinished or different store and beta builds on the page", async () => {
-    store.liveVersion = "0.0.9";
-    await Db.from(env).putAppStoreVersion(store);
+  it("requires the owner to end testing even if a public version exists", async () => {
+    await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { deliveryMode: "testing" }), env, deps);
     await fallback();
-    store.liveVersion = source.version;
-    await Db.from(env).putAppStoreVersion(store);
     await Db.from(env).insertTestflightBuild({ appId, version: source.version, buildNumber: "8", uploadId: null, uploadFileId: null, buildId: "different", whatsNew: null, state: "approved", message: null, createdAt: deps.now().toISOString(), updatedAt: deps.now().toISOString() });
     await fallback();
-    await env.DB.prepare("UPDATE testflight_builds SET build_number = '7'").run();
+    await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { deliveryMode: "stores" }), env, deps);
     expect((await handle(request(linkId), env, deps)).status).toBe(302);
   });
 
@@ -194,38 +194,38 @@ describe("published share links", () => {
     }
   });
 
-  it("keeps the page for both stores when Google's full rollout cannot be verified without interfering with an edit", async () => {
+  it("uses the appropriate verified store on the unchanged link and keeps unsupported devices on the page", async () => {
     await fallback(ANDROID);
     await playRelease();
-    await fallback(IPHONE);
-    await fallback(ANDROID);
+    expect((await handle(request(linkId), env, deps)).headers.get("Location")).toBe("https://apps.apple.com/gb/app/id123");
+    expect((await handle(request(linkId, ANDROID), env, deps)).headers.get("Location")).toBe("https://play.google.com/store/apps/details?id=com.example.skull");
     source.install.ios = null;
     await fallback(IPHONE);
-    await fallback(ANDROID);
-    expect(seen.every(r => !r.url.includes("androidpublisher.googleapis.com") && !r.url.includes("oauth2.googleapis.com"))).toBe(true);
+    expect((await handle(request(linkId, ANDROID), env, deps)).status).toBe(302);
+    expect(seen.filter(r => r.url.includes("androidpublisher.googleapis.com")).every(r => r.method === "GET")).toBe(true);
   });
 
-  it("requires current Google publication and full saved rollout, not a Google URL", async () => {
+  it("requires owner mode, current production publication and a public Google listing, not a stored rollout plan", async () => {
     source.install.ios = null;
     await playRelease();
     playState = "RELEASE_LIFECYCLE_STATE_APPROVED_NOT_PUBLISHED";
     await fallback(ANDROID);
     playState = "RELEASE_LIFECYCLE_STATE_PUBLISHED";
     await env.DB.prepare("UPDATE google_play_releases SET status = 'inProgress', user_fraction = 0.1").run();
-    await fallback(ANDROID);
+    expect((await handle(request(linkId, ANDROID), env, deps)).status).toBe(302);
     await env.DB.prepare("UPDATE google_play_releases SET status = 'completed', user_fraction = NULL").run();
     listingStatus = 404;
     await fallback(ANDROID);
   });
 
-  it("rejects a package mismatch and a newer test release", async () => {
+  it("rejects a package mismatch and lets the owner select the existing public listing rather than a testing build", async () => {
     await playRelease();
     source.install.android!.applicationId = "other.package";
     await fallback(ANDROID);
     source.install.android!.applicationId = "com.example.skull";
     const previous = (await Db.from(env).googlePlayReleases(appId))[0];
     await Db.from(env).insertGooglePlayRelease({ ...previous, track: "alpha", version: "0.2.0" });
-    await fallback(ANDROID);
+    expect((await handle(request(linkId, ANDROID), env, deps)).status).toBe(302);
   });
 
   it("never redirects API update responses or previews", async () => {
@@ -290,28 +290,29 @@ describe("published share links", () => {
     expect(await missing.text()).toContain("install page");
   });
 
-  it("rechecks store rows and competing work after provider verification", async () => {
+  it("rechecks the owner's delivery choice after provider verification", async () => {
     mutate = async () => {
-      await Db.from(env).putAppStoreVersion({ ...store, stage: "draft" });
+      await env.DB.prepare("UPDATE apps SET delivery_mode = 'testing' WHERE id = ?").bind(appId).run();
     };
     await fallback();
     expect(seen.some(r => r.url.includes("itunes.apple.com"))).toBe(true);
   });
 
-  it("keeps externally created competing store drafts and beta builds on the page", async () => {
+  it("uses a live listing after the owner ends testing, even with other development work", async () => {
     extraVersions = [{ id: "outside", type: "appStoreVersions", attributes: { versionString: "next", appVersionState: "PREPARE_FOR_SUBMISSION" } }];
-    await fallback();
+    expect((await handle(request(linkId), env, deps)).status).toBe(302);
     extraVersions = [];
     groupBuilds.push({ id: "outside", type: "builds", attributes: { version: "8", uploadedDate: "2026-10-16T00:00:00Z", expired: false } });
-    await fallback();
+    expect((await handle(request(linkId), env, deps)).status).toBe(302);
   });
 
-  it("requires complete beta-group evidence, including known expiry and pagination", async () => {
+  it("does not inspect or change tester groups after the owner selects store delivery", async () => {
     groupBuilds.push({ id: "unknown", type: "builds", attributes: { version: "8", uploadedDate: "2026-10-16T00:00:00Z" } });
-    await fallback();
+    expect((await handle(request(linkId), env, deps)).status).toBe(302);
     groupBuilds.pop();
     groupNext = "https://api.appstoreconnect.apple.com/more";
-    await fallback();
+    expect((await handle(request(linkId), env, deps)).status).toBe(302);
+    expect(seen.every(r => !r.url.includes("betaGroups"))).toBe(true);
   });
 
   it("provides the same verified destination for client navigation and a later hinted request", async () => {
@@ -321,6 +322,65 @@ describe("published share links", () => {
     const preview = await handle(api(cookie, "GET", `/api/dev/apps/${appId}/preview`), env, deps);
     expect(preview.headers.has("Location")).toBe(false);
     expect(await preview.json()).not.toHaveProperty("storeRedirect");
+  });
+
+  it("defaults to testing and validates deliberate owner changes", async () => {
+    const another = await createSkull(env, deps, cookie);
+    expect((await Db.from(env).appById(another.appId))?.deliveryMode).toBe("testing");
+    for (const deliveryMode of ["public", null, true]) {
+      expect((await handle(api(cookie, "PUT", `/api/dev/apps/${appId}`, { deliveryMode }), env, deps)).status).toBe(400);
+    }
+    const other = await signIn(env, deps, { id: 99, login: "other", name: "Other" });
+    expect((await handle(api(other, "PUT", `/api/dev/apps/${appId}`, { deliveryMode: "stores" }), env, deps)).status).toBe(404);
+  });
+
+  it("routes to a published listing rather than claiming the latest repository build is public", async () => {
+    source.version = "0.2.0";
+    expect(publishedVersion).toBe("0.1.0");
+    expect((await handle(request(linkId), env, deps)).status).toBe(302);
+    await playRelease();
+    expect((await handle(request(linkId, ANDROID), env, deps)).status).toBe(302);
+  });
+
+  it("requires Android device and system declarations with reliable browser hints", async () => {
+    source.install.ios = null;
+    await playRelease();
+    delete source.install.android!.devices;
+    await fallback(ANDROID);
+    source.install.android!.devices = ["phone"];
+    delete source.install.android!.minOsVersion;
+    await fallback(ANDROID);
+    source.install.android!.minOsVersion = "12";
+    await fallback(ANDROID.replace(" Mobile", ""));
+    source.install.android!.devices = ["tablet"];
+    expect((await handle(request(linkId, ANDROID.replace(" Mobile", "")), env, deps)).status).toBe(302);
+    await fallback(ANDROID, { "Sec-CH-UA-Platform-Version": "" });
+    await fallback(ANDROID, { "Sec-CH-UA-Platform-Version": '"9.0.0"' });
+  });
+
+  it("reads a bounded public Google listing without accepting missing or mismatched identities", async () => {
+    source.install.ios = null;
+    await playRelease();
+    const canonical = playHtml;
+    playHtml = `${" ".repeat(800_000)}${canonical}`;
+    expect((await handle(request(linkId, ANDROID), env, deps)).status).toBe(302);
+    for (const body of ["<html>Unavailable</html>", canonical.replace("com.example.skull", "other.package"), canonical.replace("play.google.com", "example.com"), `${" ".repeat(2_100_000)}${canonical}`]) {
+      playHtml = body;
+      await fallback(ANDROID);
+    }
+  });
+
+  it("ends testing offers on share pages while preserving the update response", async () => {
+    await playRelease();
+    const page = await handle(api(null, "GET", `/api/public/links/${linkId}`, undefined, { "CF-IPCountry": "GB" }), env, deps);
+    const data = await page.json() as { app: { deliveryMode: string }; release: { install: { ios: { testflight: string | null } }; googlePlay: { testing: string | null }; apple: { ios: unknown } } };
+    expect(data.app.deliveryMode).toBe("stores");
+    expect(data.release.install.ios.testflight).toBeNull();
+    expect(data.release.apple.ios).toBeNull();
+    expect(data.release.googlePlay.testing).toBeNull();
+    const latest = await handle(api(null, "GET", `/api/public/links/${linkId}/latest`), env, deps);
+    expect(latest.status).toBe(200);
+    expect(await latest.json()).toHaveProperty("android.version", source.version);
   });
 });
 

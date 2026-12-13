@@ -21,6 +21,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 }
 
 export interface AppDetails {
+  deliveryMode?: "testing" | "stores";
   id: string;
   name: string;
   tagline: string;

@@ -233,6 +233,7 @@ export async function appForm(root: HTMLElement, appId: string | null): Promise<
       ${!isNew ? html`<div id="release-card">${releaseCardSkeleton()}</div>${targetSections(app)}<div id="applepay-card"></div>` : ""}
       <form id="app-form" class="card mt">
         ${SECTIONS.map((s) => html`<div class="form-section"><div class="about"><h3>${s.title}</h3><p>${s.about}</p></div><div>${s.fields.map(field)}</div></div>`)}
+        ${deliveryModeField(app.deliveryMode)}
         <div class="form-section">
           <div class="about"><h3>Screenshots</h3><p>Up to 10 image URLs per list, one per line, in any proportions. Each version of the install page shows its own list; a version without one shows the general list, and if only one list exists anywhere, every version shows it. Blank lists fall back to my-app.json, then to generated previews. Release-asset links from a private repository work on the install page.</p></div>
           <div>
@@ -286,6 +287,7 @@ export async function appForm(root: HTMLElement, appId: string | null): Promise<
     body.screenshots = lines("all");
     body.screenshotsByPlatform = Object.fromEntries(SCREENSHOT_PLATFORMS.map((p) => [p, lines(p)]));
     body.showOnPage = fd.get("showOnPage") === "on";
+    body.deliveryMode = fd.get("deliveryMode");
     let listingSaved = false;
     try {
       if (appId) {
@@ -1531,3 +1533,4 @@ async function refreshKeys(root: HTMLElement): Promise<void> {
 }
 
 export { raw, wireImages, copyText, ApiError };
+import { deliveryModeField } from "../deliveryMode.js";

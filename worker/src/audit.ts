@@ -14,6 +14,7 @@ export type AuditEvent =
   | "build-token-rotated"
   | "app-created"
   | "app-deleted"
+  | "delivery-mode-changed"
   | "terms-accepted"
   | "signing-set-up"
   | "app-store-details-saved"

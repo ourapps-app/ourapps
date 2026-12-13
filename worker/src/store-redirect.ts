@@ -2,12 +2,19 @@ import type { AppManifest } from "@my/store-shared";
 import { Db, type AppRow } from "./db.js";
 import type { Deps, Env } from "./env.js";
 import { appleClient, projectDelivery } from "./flow.js";
+import { googleClient } from "./google.js";
+import { playUrl } from "./googleplay.js";
 import { loadSecrets } from "./secrets.js";
 import { loadManifest } from "./upstream.js";
 
 type Device = { kind: "iphone" | "ipad" | "android" | "macos"; version: string; architecture?: "arm64" | "x64"; family?: "phone" | "tablet" };
 type Listing = { url: string; minimumOsVersion: string; supportedDevices?: string[] };
 const NONE = { ios: null, macos: null, tvos: null, iosOnMac: null };
+export interface StoreRouting {
+  destination: string | null;
+  appStore: Record<"ios" | "macos" | "tvos", string | null>;
+  googlePlay: { store: string | null; testing: null };
+}
 
 function atLeast(version: string, minimum: string): boolean {
   if (!/^\d+(\.\d+)*$/.test(version) || !/^\d+(\.\d+)*$/.test(minimum)) return false;
@@ -84,10 +91,45 @@ async function appleListing(deps: Deps, id: string, bundleId: string, version: s
   };
 }
 
-// Same-version TestFlight and APK declarations accompany a finished store release; other versions do not.
-export async function publishedStoreDestination(request: Request, env: Env, deps: Deps, app: AppRow): Promise<string | null> {
+async function playListing(deps: Deps, packageName: string, country: string): Promise<string | null> {
+  const url = playUrl(packageName);
+  const response = await deps.fetch(`${url}&gl=${country.toUpperCase()}`, { redirect: "manual", headers: { "Cache-Control": "no-cache" } });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return null;
+  }
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let text = "", bytes = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return null;
+      bytes += value.byteLength;
+      if (bytes > 2_097_152) return null;
+      text += decoder.decode(value, { stream: true });
+      for (const [tag] of text.matchAll(/<link\b[^>]*>/gi)) {
+        if (!/\brel=["']canonical["']/i.test(tag)) continue;
+        const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1].replace(/&amp;/g, "&");
+        if (!href) continue;
+        const canonical = new URL(href);
+        if (canonical.origin === "https://play.google.com" && canonical.pathname === "/store/apps/details" && canonical.searchParams.get("id") === packageName) return url;
+      }
+      text = text.slice(-4096);
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+
+export async function storeRouting(request: Request, env: Env, deps: Deps, app: AppRow): Promise<StoreRouting> {
+  const result: StoreRouting = { destination: null, appStore: { ios: null, macos: null, tvos: null }, googlePlay: { store: null, testing: null } };
+  result.destination = await publishedStoreDestination(request, env, deps, app, result);
+  return result;
+}
+
+async function publishedStoreDestination(request: Request, env: Env, deps: Deps, app: AppRow, result: StoreRouting): Promise<string | null> {
+  if (app.deliveryMode !== "stores") return null;
   const device = storeDevice(request);
-  if (!device) return null;
   const country = String(request.cf?.country ?? request.headers.get("CF-IPCountry") ?? "").toLowerCase();
   if (!/^[a-z]{2}$/.test(country) || country === "xx") return null;
   try {
@@ -95,50 +137,49 @@ export async function publishedStoreDestination(request: Request, env: Env, deps
     const signal = AbortSignal.timeout(5_000);
     deps = { ...deps, fetch: (input, init) => fetch(input, { ...init, signal }) };
     const db = Db.from(env);
-    const secrets = await loadSecrets(env, app.developerId, ["githubToken", "appleIssuerId", "appleKeyId", "applePrivateKey"], false);
+    const secrets = await loadSecrets(env, app.developerId, ["githubToken", "appleIssuerId", "appleKeyId", "applePrivateKey", "googleServiceAccount"], false);
     const source = await loadManifest(env, deps, app, secrets.githubToken);
     const targets = await db.appTargets(app.id);
     const manifest: AppManifest = projectDelivery(source, NONE, targets).manifest;
     const install = manifest.install;
-    if (install.pwa || install.windows || install.tvos || install.macos?.packages.length) return null;
+    const mixed = Boolean(install.pwa || install.windows || install.tvos || install.macos?.packages.length);
     if (!install.ios && !install.android && !install.macos) return null;
-    // Google's published summary includes partial and halted rollouts; isolated full-rollout proof is required.
-    if (install.android) return null;
     const listings: Partial<Record<"ios" | "macos", Listing>> = {};
     const unchanged: (() => Promise<boolean>)[] = [];
     for (const platform of ["ios", "macos"] as const) {
       if (!install[platform]) continue;
       const bundleId = platform === "ios" ? install.ios!.bundleId : install.macos!.testflight?.bundleId;
-      const v = await db.appStoreVersion(app.id, platform);
       const configured = await db.platformApp(app, platform);
-      if (!bundleId || !v?.appleVersionId || !v.appleAppId || v.stage !== "ready"
-          || configured.bundleId !== bundleId || configured.ascAppId !== v.appleAppId
-          || v.liveVersion !== manifest.version || v.draft.version !== manifest.version || Object.keys(v.errors).length) return null;
-      const beta = (await db.testflightBuilds(app.id, 1, platform))[0];
-      if (beta && (beta.version !== manifest.version || beta.buildNumber !== v.draft.buildNumber)) return null;
+      if (!bundleId || configured.bundleId !== bundleId || !configured.ascAppId) return null;
       const apple = appleClient(env, deps, secrets);
-      const versions = await apple.appStoreVersions(v.appleAppId, platform);
-      const current = versions.find(r => r.id === v.appleVersionId);
-      if (versions.length >= 50 || !current || current.state !== "READY_FOR_DISTRIBUTION" || current.versionString !== manifest.version
-          || versions.some(r => r.id !== current.id && r.state !== "REPLACED_WITH_NEW_VERSION")) return null;
-      if (configured.betaGroupId) {
-        const builds = await apple.groupBuilds(configured.betaGroupId);
-        if (!builds || builds.some(b => typeof b.expired !== "boolean")) return null;
-        const active = builds.filter(b => b.expired === false);
-        const selected = active.find(b => b.id === v.synced.buildId);
-        if (active.length && (!selected || !Number.isFinite(Date.parse(selected.uploadedDate))
-            || active.some(b => b.id !== selected.id && (!Number.isFinite(Date.parse(b.uploadedDate)) || Date.parse(b.uploadedDate) >= Date.parse(selected.uploadedDate))))) return null;
-      } else if (platform === "ios" && install.ios?.testflight) return null;
-      const listing = await appleListing(deps, v.appleAppId, bundleId, manifest.version, country, platform === "macos");
+      const versions = await apple.appStoreVersions(configured.ascAppId, platform);
+      const published = versions.filter(r => r.state === "READY_FOR_DISTRIBUTION");
+      if (versions.length >= 50 || published.length !== 1 || !published[0].versionString) return null;
+      const listing = await appleListing(deps, configured.ascAppId, bundleId, published[0].versionString, country, platform === "macos");
       if (!listing) return null;
       listings[platform] = listing;
-      unchanged.push(async () => JSON.stringify(await db.appStoreVersion(app.id, platform)) === JSON.stringify(v)
-        && JSON.stringify((await db.testflightBuilds(app.id, 1, platform))[0]) === JSON.stringify(beta)
-        && JSON.stringify(await db.platformApp(app, platform)) === JSON.stringify(configured));
+      unchanged.push(async () => JSON.stringify(await db.platformApp(app, platform)) === JSON.stringify(configured));
+    }
+    let play: string | null = null;
+    if (install.android) {
+      if (!app.androidPackage || source.install.android?.applicationId !== app.androidPackage) return null;
+      const google = googleClient(env, deps, secrets.googleServiceAccount);
+      if (!google) return null;
+      const releases = await google.trackReleases(app.androidPackage, "production");
+      if (!releases.some(r => r.track === "production" && r.releaseLifecycleState === "RELEASE_LIFECYCLE_STATE_PUBLISHED"
+          && r.activeArtifacts?.some(a => Number.isSafeInteger(a.versionCode) && a.versionCode! > 0))) return null;
+      play = await playListing(deps, app.androidPackage, country);
+      if (!play) return null;
     }
     for (const check of unchanged) if (!await check()) return null;
     if (JSON.stringify(await db.appTargets(app.id)) !== JSON.stringify(targets)) return null;
-    if (device.kind === "android") return null;
+    result.appStore = { ios: listings.ios?.url ?? null, macos: listings.macos?.url ?? null, tvos: null };
+    result.googlePlay.store = play;
+    if (mixed || !device) return null;
+    if (device.kind === "android") {
+      const target = source.install.android;
+      return install.android && target?.devices?.includes(device.family!) && atLeast(device.version, target.minOsVersion ?? "") ? play : null;
+    }
     if (device.kind === "macos") {
       const target = install.macos?.testflight, listing = listings.macos;
       return target && listing && target.architectures.includes(device.architecture!)

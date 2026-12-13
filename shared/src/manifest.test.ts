@@ -22,6 +22,18 @@ function withPatch(patch: Record<string, unknown>) {
 }
 
 describe("validateManifest", () => {
+  it("preserves explicit Android family and minimum system declarations", () => {
+    const result = validateManifest(withPatch({ install: { pwa: null, ios: null, android: { apk: "https://example.com/app.apk", devices: ["phone", "tablet"], minOsVersion: "12.0" } } }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.manifest.install.android).toEqual({ apk: "https://example.com/app.apk", devices: ["phone", "tablet"], minOsVersion: "12.0" });
+  });
+
+  it("rejects ambiguous Android support declarations", () => {
+    for (const fields of [{ devices: [] }, { devices: ["phone", "phone"] }, { devices: ["tv"] }, { minOsVersion: "Android 12" }, { minOsVersion: 12 }]) {
+      expect(validateManifest(withPatch({ install: { pwa: null, ios: null, android: { apk: "https://example.com/app.apk", ...fields } } })).ok).toBe(false);
+    }
+  });
+
   it("accepts the reference manifest", () => {
     const result = validateManifest(valid);
     expect(result.ok).toBe(true);

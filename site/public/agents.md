@@ -103,7 +103,7 @@ POST /api/dev/apps
 body: { "name": "Poker Night", "repo": "owner/name", "bundleId": "com.yourname.pokernight",
         "tagline": "", "description": "", "whatsNew": "", "privacySummary": "",
         "size": "", "minOs": "", "ageNote": "", "iconUrl": "", "screenshots": [],
-        "screenshotsByPlatform": { "iphone": [], "ipad": [], "android": [], "web": [] }, "manifestUrl": "", "androidPackage": "", "showOnPage": false }
+        "screenshotsByPlatform": { "iphone": [], "ipad": [], "android": [], "web": [] }, "manifestUrl": "", "androidPackage": "", "showOnPage": false, "deliveryMode": "testing" }
 -> 201 { "app": App, "buildToken": "48 hex chars, shown once" }
 
 GET  /api/dev/apps/:id
@@ -169,7 +169,9 @@ Graphics are the icon (512 x 512 PNG, the app's `iconUrl`, else my-app.json `ico
 
 Field rules: `name` required; `repo` must be `owner/name`; `bundleId` is the Apple bundle identifier (`com.yourname.app`) and the default for each Apple platform's setup; `androidPackage` is the Android application ID (`com.yourname.app`), the package name of the app in Play Console; `iconUrl`, `manifestUrl` and every screenshot must be https URLs; at most 10 screenshots per list; `screenshotsByPlatform` keys are `iphone`, `ipad`, `android`, `web`, `macos`, `windows`, `tvos` (empty lists are dropped); `showOnPage` lists the app, details only, on the developer's public page.
 
-App object: `{ id, developerId, name, tagline, description, whatsNew, size, minOs, ageNote, privacySummary, iconUrl, screenshots, screenshotsByPlatform, repo, manifestUrl, bundleId, androidPackage, ascAppId, testflightUrl, showOnPage, targets, createdAt, updatedAt }`.
+App object: `{ id, developerId, name, tagline, description, whatsNew, size, minOs, ageNote, privacySummary, iconUrl, screenshots, screenshotsByPlatform, repo, manifestUrl, bundleId, androidPackage, ascAppId, testflightUrl, showOnPage, deliveryMode, targets, createdAt, updatedAt }`.
+
+`deliveryMode` is `testing` by default. The owner deliberately selects `stores` to end testing instructions on share pages. With only store versions and verified production listings, a compatible device opens its store directly through the same share link; mixed versions, missing evidence and uncertain support keep the page. Store availability still depends on the person's account, country and device. This setting neither publishes the app nor changes `/latest` update semantics. Android automatic routing requires explicit `install.android.devices` (`phone` and/or `tablet`) and `minOsVersion`.
 
 ## Target selection
 
