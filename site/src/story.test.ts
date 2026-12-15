@@ -61,7 +61,7 @@ describe("one story across the pages", () => {
 
   it("the landing page speaks to businesses, clubs, households and shops", () => {
     const landing = read("./pages/public.ts");
-    for (const text of ["Our apps for our businesses, our club, our home, our shop", "For your people", "For you, the developer", "Who it is for", "A clinic's appointment board", "A club's league night", "A shop's order screen", "A household's chores planner", "A restaurant's table display", "Any coding agent", "Every device", "One private link", "No accounts for your people", "Updates on every platform", 'href="#how"']) expect(landing, text).toContain(text);
+    for (const text of ["Our apps for our businesses, our club, our home, our shop", "Your apps.", "Your people.", "For your people", "For you, the developer", "For the way you work", "For the group you belong to", "For the people at home", "Build your app", "Share one link", "Install on your device", "Your app. Your accounts.", 'href="#how"']) expect(landing, text).toContain(text);
   });
 
   it("the console sidebar lists only delivery pages", () => {

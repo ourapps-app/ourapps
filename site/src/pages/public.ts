@@ -17,13 +17,14 @@ export const COPYRIGHT = "Copyright Level N Ltd 2026";
 export const TAGLINE = "Deliver the apps you build to every device, through one private link.";
 export const SOURCE_URL = "https://github.com/ourapps-app/ourapps";
 
-export function storeFrame(body: Raw, opts: { me?: Me | null; nav?: boolean; footnote?: string } = {}): Raw {
+export function storeFrame(body: Raw, opts: { me?: Me | null; nav?: boolean; footnote?: string; layout?: "landing" | "install" } = {}): Raw {
   const right = opts.me
-    ? html`<a href="/dev" class="row" style="gap:8px">${avatar(opts.me.developer.displayName, `https://github.com/${opts.me.developer.githubLogin}.png?size=64`, "sm")} <span>Console</span></a>`
-    : html`<a href="/dev">For developers</a>`;
-  const nav = opts.nav === false ? "" : html`<nav class="store-nav"><a class="brand" href="/">${icon("logo")} ourapps</a>${right}</nav>`;
+    ? html`<a href="/dev" class="store-console-link">${avatar(opts.me.developer.displayName, `https://github.com/${opts.me.developer.githubLogin}.png?size=64`, "sm")} <span>Console</span></a>`
+    : html`<a class="${opts.layout === "landing" ? "btn secondary" : ""}" href="/dev">${opts.layout === "landing" ? "Sign in" : "For developers"}</a>`;
+  const nav = opts.nav === false ? "" : html`<nav class="store-nav" aria-label="Main navigation"><a class="brand" href="/">${icon("logo")} ourapps</a><div class="store-nav-links">${opts.layout === "landing" ? html`<a class="landing-nav-link" href="#how">How it works</a><a class="landing-nav-link" href="/dev/guide">Guide</a>` : ""}${right}</div></nav>`;
   const footer = html`<footer class="store-footer"><span>${COPYRIGHT} · <a href="/terms">Terms</a></span><span>${opts.footnote ?? "Share links are private. Install pages are not listed or searchable. No tracking."}</span></footer>`;
-  return html`<div class="store fade-in">${nav}${body}${footer}</div>`;
+  const page = html`<div class="store ${opts.layout ? `store-${opts.layout}` : ""} fade-in">${nav}<main>${body}</main>${footer}</div>`;
+  return opts.layout === "install" ? html`<div class="install-surface">${page}</div>` : page;
 }
 
 function finish(root: HTMLElement): void {
@@ -40,62 +41,46 @@ export async function landing(root: HTMLElement): Promise<void> {
       html`
         <section class="hero">
           <div>
-            <span class="pill accent">${icon("bot", "icon-16")} Apps for your business, club, home and shop</span>
-            <h1 style="margin-top:14px">${TAGLINE}</h1>
-            <p class="lead">Our apps for our businesses, our club, our home, our shop. Build an app with any coding agent. ourapps signs it, uploads it and offers it on iPhone, iPad, Mac, Apple TV, Android, Windows and the web. Send one private link, and your staff, members, customers or family install it on the phone, tablet, computer or television they already use.</p>
+            <p class="hero-eyebrow">${icon("link")} Made for the people you share with</p>
+            <h1>Your apps.<br /><span>Your people.</span></h1>
+            <p class="hero-promise">${TAGLINE}</p>
+            <p class="hero-audience">For your business, club, home or shop.<br />Software that fits the way you work.</p>
             <div class="ctas">
-              ${me ? html`<a class="btn lg" href="/dev">Open your console ${icon("arrow")}</a>` : html`<a class="btn lg" href="/api/auth/github">${icon("github")} Sign in with GitHub</a>`}
-              <a class="btn lg secondary" href="#how">How it works</a>
-              <a class="btn lg secondary" href="/example">See an example: Poker Night</a>
+              ${me ? html`<a class="btn lg" href="/dev">Open your console ${icon("arrow")}</a>` : html`<a class="btn lg" href="/api/auth/github">Sign in with GitHub ${icon("arrow")}</a>`}
+              <a class="btn lg secondary" href="/example">See an example ${icon("arrow")}</a>
             </div>
-            <p class="small faint mt">Free. No accounts for the people you share with. Updates reach every device through the same link. Your own Apple, GitHub and Cloudflare accounts; credentials encrypted per account, nothing sold or tracked: <a href="/dev/guide#security">how we keep it safe</a>.</p>
+            <p class="hero-trust">${icon("lock")} Private share links. No ourapps account needed for the people installing your app.</p>
           </div>
-          <a class="phone" href="/example/poker-night" aria-label="Open the Poker Night example page">
-            <div class="screen">
-              <div class="mini-head">${appIcon("Poker Night", null, "md")}<div><b>Poker Night</b><span>Thursday table, house rules included</span><div class="mini-get"></div></div></div>
-              <div class="mini-shot" style="background:linear-gradient(135deg,hsl(150 60% 22%),hsl(160 55% 38%))"></div>
-              <div class="mini-line"></div><div class="mini-line"></div><div class="mini-line short"></div>
-            </div>
+          <a class="delivery-visual" href="/example/poker-night" aria-label="Open the illustrative Poker Night install page">
+            <span class="delivery-caption">One app. Your own people.</span>
+            <div class="delivery-app"><span class="delivery-app-icon">${icon("cards")}</span><div><strong>Poker Night</strong><small>Built for Thursday Club</small></div></div>
+            <span class="delivery-line"></span>
+            <div class="delivery-link"><div>${icon("link")}<strong>Thursday table</strong><span>${icon("lock")} Private link</span></div><code>ourapps.app/l/••••••••</code></div>
+            <span class="delivery-line"></span>
+            <div class="delivery-devices" aria-hidden="true">${icon("phone")}${icon("tablet")}${icon("laptop")}</div>
+            <span class="delivery-foot">One link. The right install for each device.</span>
           </a>
         </section>
 
-        <section class="how" id="benefits">
-          <div class="section-title"><h2>Why ourapps</h2></div>
+        <section class="landing-journey" id="how" aria-label="How it works">
+          <div><div class="journey-step"><span>1</span> Build</div><h2>Build your app</h2><p>Use your coding agent and your own repository. ourapps handles delivery.</p></div>
+          <div><div class="journey-step"><span>2</span> Share</div><h2>Share one link</h2><p>Create a private install link for each person or group. Send it your way.</p></div>
+          <div><div class="journey-step"><span>3</span> Install</div><h2>Install on your device</h2><p>Your people open the link and see the available install for their device.</p></div>
+        </section>
+
+        <section class="landing-audiences" id="who">
+          <div class="landing-section-heading"><h2>Small circles.<br />Useful software.</h2><p>Our apps for our businesses, our club, our home, our shop. Apps that fit how your people work.</p></div>
           <div class="grid-3">
-            <div class="card"><h3>Any coding agent</h3><p class="muted">Build with Claude Code, Codex, Cursor, opencode or any other agent. One prompt from the console sets up the repository to publish releases ourapps delivers.</p></div>
-            <div class="card"><h3>Every device</h3><p class="muted">iPhone and iPad, Mac and Apple TV through TestFlight; Android by direct download; Windows by installer; the web as an app on the home screen.</p></div>
-            <div class="card"><h3>One private link</h3><p class="muted">One link per audience, with a label, an expiry, a QR code and a revoke button. Install pages are not listed or searchable.</p></div>
-            <div class="card"><h3>No accounts for your people</h3><p class="muted">Staff, members, customers and family open the link and install. They sign up for nothing, and nothing about them is recorded.</p></div>
-            <div class="card"><h3>Updates on every platform</h3><p class="muted">Publish a release and the same link serves it. TestFlight updates Apple devices by itself, and ourapps asks for a fresh build before a TestFlight build expires.</p></div>
-            <div class="card"><h3>Yours</h3><p class="muted">Your accounts and your repositories. App files stay in your GitHub releases, web apps run on your own Cloudflare account, and there is no lock-in. ourapps is free.</p></div>
+            <article class="card flat">${icon("home")}<h3>For the way you work</h3><p>An order screen for your shop. An appointment board for your practice.</p></article>
+            <article class="card flat">${icon("apps")}<h3>For the group you belong to</h3><p>A league table for your club. The house rules for your weekly game.</p></article>
+            <article class="card flat">${icon("devices")}<h3>For the people at home</h3><p>A household planner, shared on the devices your family already uses.</p></article>
           </div>
         </section>
 
-        <section class="how" id="who">
-          <div class="section-title"><h2>Who it is for</h2></div>
-          <p class="muted">A small business, a club or society, a household, a shop or practice: people who want software that fits how they work. Invented examples:</p>
-          <div class="grid-3">
-            <div class="card"><h3>A clinic's appointment board</h3><p class="muted">Today's appointments on the waiting-room television and on reception's tablet.</p></div>
-            <div class="card"><h3>A club's league night</h3><p class="muted">Fixtures, scores and the table for every member's phone.</p></div>
-            <div class="card"><h3>A shop's order screen</h3><p class="muted">Orders from the counter to the back room, on a screen the team already has.</p></div>
-            <div class="card"><h3>A household's chores planner</h3><p class="muted">Who does what this week, on the fridge tablet and every family phone.</p></div>
-            <div class="card"><h3>A restaurant's table display</h3><p class="muted">Which tables are free, seated or waiting for the bill, for the host and the kitchen.</p></div>
-          </div>
-        </section>
+        <section class="landing-ownership"><div><h2>Your app. Your accounts.</h2><p>Your source stays in your repository. You keep control of your accounts and the links you share.</p></div><a class="btn ghost" href="/dev/guide">Read the guide ${icon("arrow")}</a></section>
 
-        <section class="card pad-l" style="margin-top:14px">
-          <div class="row wrap top" style="gap:20px">
-            <div style="flex:1 1 300px">
-              <span class="pill">Worked example</span>
-              <h2 style="margin-top:8px">Poker Night: a club league night for eight people</h2>
-              <p class="muted">Just the three options the club uses, house rules written the way members say them, a page of help for the member who has never played, and the club's own photos on the felt. Built with a coding agent in an evening, and installed by every member from one link.</p>
-            </div>
-            <div class="stack" style="flex:0 0 auto"><a class="btn" href="/example">Read the story ${icon("arrow")}</a><a class="btn secondary" href="/example/poker-night">See the install page</a></div>
-          </div>
-        </section>
-
-        <section class="how" id="how">
-          <div class="section-title"><h2>How it works</h2></div>
+        <details class="landing-details" id="delivery-details">
+          <summary>More about delivery</summary>
           <p class="muted">Your coding agent builds the app and its release workflow. ourapps reads each release, signs and uploads the Apple builds, and gives every device the right install through one private link.</p>
           <div class="section-title"><h2>For you, the developer</h2></div>
           <div class="grid-3">
@@ -113,9 +98,10 @@ export async function landing(root: HTMLElement): Promise<void> {
             <div style="flex:1 1 260px"><h3>Agents welcome</h3><p class="muted small">Everything in the console is also an API. Give your coding agent an API key and the prompts on the Agents and API page, and it can register apps, set up the release workflow, check TestFlight and hand you share links.</p></div>
             <div class="row wrap"><a class="btn secondary" href="/reference">Technical reference</a><a class="btn secondary" href="/agents.md">Read agents.md ${icon("external")}</a></div>
           </div>
-        </section>
+        </details>
+        <div class="landing-notes"><p>Free. Build with any coding agent. Deliver on iPhone, iPad, Mac, Apple TV, Android, Windows and the web. Updates reach your people through the same link.</p><p><a href="/dev/guide#security">How we keep it safe</a> · <a href="/reference">Technical reference</a> · <a href="/agents.md">For coding agents</a></p></div>
       `,
-      { me },
+      { me, layout: "landing" },
     ),
   );
   finish(root);
@@ -335,6 +321,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
     ["Version", version ?? ""],
     ["Updated", updated ? new Date(updated).toLocaleDateString(undefined, { dateStyle: "medium" }) : ""],
   ];
+  const screenshots = html`<section class="store-section"><h2>Preview</h2>${shown.map((v) => html`<div data-shots="${v ?? "none"}" ${tabbed && v !== current ? raw("hidden") : ""}>${shotsBlock(v, sets, name, app.tagline)}</div>`)}</section>`;
 
   mount(
     root,
@@ -360,6 +347,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
         ${tabbed
           ? html`<div class="platform-tabs" role="tablist" aria-label="Versions of ${name}">${views.map((v) => html`<button type="button" role="tab" id="tab-${v}" aria-controls="panel-${v}" aria-selected="${v === current ? "true" : "false"}" tabindex="${v === current ? "0" : "-1"}" data-view="${v}">${icon(VIEW_ICON[v])} ${VIEW_LABEL[v]}</button>`)}</div>`
           : ""}
+        ${blocked ? "" : screenshots}
         <div id="install-area">${
           blocked
             ? installArea(data, d, name, opts.preview === true)
@@ -367,10 +355,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
         }</div>
         ${!blocked && (d.platform === "ios" || d.platform === "android") && data.release?.install.tvos ? (app.deliveryMode === "stores" ? storeDeliveryPanel("tvos", data) : televisionPanel(data.release, opts.pageUrl, d.platform === "ios")) : ""}
 
-        <section class="store-section">
-          <h2>Preview</h2>
-          ${shown.map((v) => html`<div data-shots="${v ?? "none"}" ${tabbed && v !== current ? raw("hidden") : ""}>${shotsBlock(v, sets, name, app.tagline)}</div>`)}
-        </section>
+        ${blocked ? screenshots : ""}
 
         <section class="store-section">
           <h2>About</h2>
@@ -404,7 +389,7 @@ export function renderInstall(root: HTMLElement, data: LinkPage, opts: InstallOp
           </div>
         </section>
       `,
-      { me: opts.me, nav: true, footnote: `${name} is shared privately by ${data.developer.displayName}.${data.release?.googlePlay?.store || Object.values(data.release?.appStore ?? {}).some(Boolean) ? "" : " Not from the App Store or Google Play."}` },
+      { me: opts.me, nav: true, layout: "install", footnote: `${name} is shared privately by ${data.developer.displayName}.${data.release?.googlePlay?.store || Object.values(data.release?.appStore ?? {}).some(Boolean) ? "" : " Not from the App Store or Google Play."}` },
     ),
   );
   finish(root);

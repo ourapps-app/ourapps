@@ -123,7 +123,7 @@ export async function appsPage(root: HTMLElement): Promise<void> {
     mountShell(
       root,
       me,
-      "Apps",
+      "Your apps",
       apps.length === 0
         ? html`<div class="card">${emptyState("apps", "No apps yet", "An app is a name, an icon, a few lines and the GitHub repository that publishes it.", html`<a class="btn mt-s" href="/dev/apps/new">Add your first app</a>`)}</div>`
         : html`<div class="app-grid">${apps.map((a) => html`
@@ -133,7 +133,7 @@ export async function appsPage(root: HTMLElement): Promise<void> {
                 <a class="name" href="/dev/apps/${a.id}">${a.name}</a>
                 <div class="meta"><span>${a.repo}</span>${a.showOnPage ? pill("on your page", "accent") : ""}</div>
                 <div class="small muted" style="margin-top:4px">${a.tagline || "No tagline yet"}</div>
-                <div class="actions"><a class="btn sm" href="/dev/apps/${a.id}">Edit</a><a class="btn sm secondary" href="/dev/apps/${a.id}/links">Share links</a><a class="btn sm ghost" href="/dev/apps/${a.id}/preview">Preview</a></div>
+                <div class="actions"><a class="btn sm secondary" href="/dev/apps/${a.id}">Edit</a><a class="btn sm" href="/dev/apps/${a.id}/links">Share links</a><a class="btn sm ghost" href="/dev/apps/${a.id}/preview">Preview</a></div>
               </div>
             </div>`)}</div>`,
       { sub: "Each app has its own listing, build token and share links.", actions: html`<a class="btn" href="/dev/apps/new">${icon("plus")} Add an app</a>` },
