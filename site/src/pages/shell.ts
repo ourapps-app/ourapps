@@ -47,7 +47,7 @@ export async function requireMe(root: HTMLElement): Promise<Me | null> {
 
 export function shell(me: Me, title: string, body: Raw, opts: { sub?: string; actions?: Raw; crumbs?: Raw; bare?: boolean } = {}): Raw {
   const path = location.pathname;
-  const links = NAV.map((n) => html`<a class="nav ${n.match(path) ? "active" : ""}" href="${n.href}">${icon(n.icon)} ${n.label}</a>`);
+  const links = NAV.map((n) => html`<a class="nav ${n.match(path) ? "active" : ""}" href="${n.href}" ${n.match(path) ? html`aria-current="page"` : ""}>${icon(n.icon)} ${n.label}</a>`);
   return html`
     <div class="shell">
       <aside class="side">
@@ -59,8 +59,8 @@ export function shell(me: Me, title: string, body: Raw, opts: { sub?: string; ac
       </aside>
       <div class="main">
         <div class="topbar">
-          <div class="row"><a class="brand" href="/dev" style="color:#fff">${icon("logo")} ourapps console</a>${avatar(me.developer.displayName, githubAvatar(me), "sm")}</div>
-          <div class="tabs">${NAV.map((n) => html`<a class="${n.match(path) ? "active" : ""}" href="${n.href}">${n.label}</a>`)}<a href="/${me.developer.slug}">Public page</a><a href="/api/auth/logout" data-logout>Sign out</a></div>
+          <div class="row"><a class="brand" href="/dev">${icon("logo")} ourapps console</a>${avatar(me.developer.displayName, githubAvatar(me), "sm")}</div>
+          <div class="tabs">${NAV.map((n) => html`<a class="${n.match(path) ? "active" : ""}" href="${n.href}" ${n.match(path) ? html`aria-current="page"` : ""}>${n.label}</a>`)}<a href="/${me.developer.slug}">Public page</a><a href="/api/auth/logout" data-logout>Sign out</a></div>
         </div>
         <main class="content fade-in">
           ${opts.crumbs ? html`<div class="crumbs">${opts.crumbs}</div>` : ""}

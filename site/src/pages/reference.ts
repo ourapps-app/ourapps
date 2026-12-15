@@ -422,7 +422,7 @@ export async function referencePage(root: HTMLElement): Promise<void> {
       root,
       html`
         <div class="ref-public">
-          <div class="topbar" style="display:block"><div class="row" style="max-width:1040px;margin:0 auto;padding-bottom:10px"><a class="brand" href="/" style="color:#fff">${icon("logo")} ourapps</a><span class="grow"></span><a href="/dev" style="color:var(--side-text)">Developer console</a></div></div>
+          <div class="topbar" style="display:block"><div class="row" style="max-width:1040px;margin:0 auto;padding-bottom:10px"><a class="brand" href="/">${icon("logo")} ourapps</a><span class="grow"></span><a href="/dev" style="color:var(--side-text)">Developer console</a></div></div>
           <main class="content fade-in">
             <div class="page-head"><div><h1>Technical reference</h1><p>What kinds of app work, where every part runs, and the specifics behind each install path.</p></div></div>
             ${body()}

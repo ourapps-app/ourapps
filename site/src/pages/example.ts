@@ -5,6 +5,8 @@ import { setTheme } from "../theme.js";
 import { icon, wireCopy, wireImages } from "../ui.js";
 import { renderInstall, storeFrame } from "./public.js";
 
+const exampleShots = ["/example/poker-night-table.svg", "/example/poker-night-rules.svg"];
+
 export const POKER_NIGHT: LinkPage = {
   linkId: null,
   developer: { id: "example", slug: "dana", displayName: "Dana" },
@@ -20,8 +22,8 @@ export const POKER_NIGHT: LinkPage = {
     ageNote: "18+",
     privacySummary:
       "Everything stays on your phones. Chip counts and the pizza tab sync between the phones at the table over the local network and are gone when the table closes. No accounts, no server, no analytics. The photos are ours and go nowhere.",
-    iconUrl: "",
-    screenshots: [],
+    iconUrl: "/example/poker-night-icon.svg",
+    screenshots: exampleShots,
     updatedAt: "2026-10-09T19:30:00.000Z",
   },
   release: {
@@ -39,7 +41,7 @@ export const POKER_NIGHT: LinkPage = {
     fallbackScreenshots: [],
   },
   releaseError: null,
-  screenshots: { all: [] },
+  screenshots: { all: exampleShots },
   history: [
     { version: "1.3.0", tag: "v1.3.0", title: "", notes: "- Sam's rule is in: dealer's choice on the hour\n- Rematch no longer resets the pizza tab\n- Bigger chip numbers for the far end of the table\n- Help text for the new blinds structure, in Dana's words", date: "2026-10-09T19:30:00.000Z", sha: "a3f9c12e8b7d4f0a", releaseUrl: null, commitUrl: null },
     { version: "1.2.1", tag: "v1.2.1", title: "", notes: "- Pizza tab rounds to the nearest 50p like the table does\n- Seat map remembers who sat where last week", date: "2026-09-18T20:05:00.000Z", sha: "7b21d9ac4e5f0b13", releaseUrl: null, commitUrl: null },

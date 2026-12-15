@@ -3,7 +3,7 @@ import { html, raw, type Raw } from "./html.js";
 import { avatarUrl, iconUrl } from "./placeholders.js";
 
 const ICONS: Record<string, string> = {
-  logo: '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="8" height="8" rx="2.5" fill="currentColor"/><rect x="13" y="3" width="8" height="8" rx="2.5" fill="currentColor" opacity=".55"/><rect x="3" y="13" width="8" height="8" rx="2.5" fill="currentColor" opacity=".55"/><rect x="13" y="13" width="8" height="8" rx="2.5" fill="currentColor" opacity=".25"/></svg>',
+  logo: '<svg viewBox="0 0 64 64" fill="currentColor" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="22" height="22" rx="6"/><rect x="36" y="6" width="22" height="22" rx="6"/><rect x="6" y="36" width="22" height="22" rx="6"/><rect x="36" y="36" width="22" height="22" rx="6"/><path d="M24 24 40 40" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>',
@@ -31,6 +31,8 @@ const ICONS: Record<string, string> = {
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  laptop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16V4h16v12M1 17h22l-2 3H3l-2-3Z"/></svg>',
+  cards: '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="7" y="3" width="20" height="26" rx="4" stroke="currentColor" stroke-width="1.7"/><path d="M18 10c-4-6-10 1-5 4-6 2-2 8 2 5l-1 5h7l-1-5c4 3 8-3 2-5 4-3 0-8-4-4Z" fill="currentColor"/></svg>',
 };
 
 export function icon(name: keyof typeof ICONS | string, cls = ""): Raw {
